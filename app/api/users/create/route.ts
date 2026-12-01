@@ -1,9 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-const rawBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || 'https://three60-backend-a17m.onrender.com';
-const API_BASE_URL = rawBaseUrl.includes('three60-backend-l6nc.onrender.com')
-  ? 'https://three60-backend-a17m.onrender.com'
-  : rawBaseUrl;
+const rawBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || 'https://three60-backend-4sv4.onrender.com';
+const API_BASE_URL =
+  rawBaseUrl.includes('three60-backend-l6nc.onrender.com') ||
+  rawBaseUrl.includes('three60-backend-a17m.onrender.com')
+    ? 'https://three60-backend-4sv4.onrender.com'
+    : rawBaseUrl;
 
 export async function POST(request: NextRequest) {
   try {

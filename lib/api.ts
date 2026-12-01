@@ -1,8 +1,12 @@
 const getApiBaseUrl = () => {
   const envUrl =
     process.env.NEXT_PUBLIC_API_URL || process.env.NEXT_PUBLIC_API_BASE_URL;
-  // Guard against suspended / deprecated Render service URL
-  if (envUrl && !envUrl.includes('three60-backend-l6nc.onrender.com')) {
+  // Guard against suspended / deprecated Render service URLs
+  if (
+    envUrl &&
+    !envUrl.includes('three60-backend-l6nc.onrender.com') &&
+    !envUrl.includes('three60-backend-a17m.onrender.com')
+  ) {
     return envUrl;
   }
   return typeof window !== 'undefined' &&
