@@ -4,6 +4,7 @@ import React, { Suspense, useEffect, useState } from "react";
 import { useParams, useSearchParams, usePathname } from "next/navigation";
 import { getClients } from "../../../../lib/appwrite";
 import { API_BASE_URL, apiRequest } from "../../../../lib/api";
+import { useAuth } from "../../../../lib/auth-context";
 import {
   ShieldCheck,
   CheckCircle2,
@@ -16,22 +17,40 @@ import {
   User,
   Calendar,
   Building2,
+  Lock,
+  MessageCircle,
 } from "lucide-react";
+
+const MANAGEMENT_ROLES = ["admin", "super_admin", "director", "general_manager", "manager", "management"];
 
 function StaffQrVerifyAndAttendInner() {
   const params = useParams();
   const searchParams = useSearchParams();
   const pathname = usePathname();
+  const { user, loading: authLoading } = useAuth();
   const rawId = typeof params?.id === "string" ? decodeURIComponent(params.id) : "";
   const isAttendMode = pathname?.startsWith("/attend/staff");
 
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [staff, setStaff] = useState<any>(null);
+  const [todayAttendance, setTodayAttendance] = useState<any>(null);
   const [markingAttendance, setMarkingAttendance] = useState(false);
   const [attendanceResult, setAttendanceResult] = useState<any>(null);
+  const [attendanceError, setAttendanceError] = useState<string | null>(null);
   const [currentTime, setCurrentTime] = useState<string>("");
   const [currentDate, setCurrentDate] = useState<string>("");
+
+  // Inline Management Login (for mobile/WhatsApp scans)
+  const [localManagerUser, setLocalManagerUser] = useState<any>(null);
+  const [loginEmail, setLoginEmail] = useState("");
+  const [loginPassword, setLoginPassword] = useState("");
+  const [loggingIn, setLoggingIn] = useState(false);
+  const [loginError, setLoginError] = useState<string | null>(null);
+
+  const activeUser = localManagerUser || user;
+  const userRole = String(activeUser?.role || "").toLowerCase().trim();
+  const isManagement = Boolean(activeUser && MANAGEMENT_ROLES.includes(userRole));
 
   useEffect(() => {
     const updateClock = () => {
@@ -84,7 +103,23 @@ function StaffQrVerifyAndAttendInner() {
       setLoading(true);
       setError(null);
 
-      // 1. Try Appwrite STAFF_MEMBERS collection first (matches Admin Staff Directory IDs)
+      // 1. Try Backend /api/staff/:id/verify first (returns staff + todayAttendance)
+      try {
+        const res = await fetch(`${API_BASE_URL}/api/staff/${encodeURIComponent(rawId)}/verify`, {
+          headers: { Accept: "application/json" },
+        });
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.staff || data?._id) {
+            setStaff(data.staff || data);
+            if (data?.todayAttendance) setTodayAttendance(data.todayAttendance);
+            setLoading(false);
+            return;
+          }
+        }
+      } catch (_) {}
+
+      // 2. Fallback to Appwrite adapter
       try {
         const bundle = getClients();
         const doc = await bundle.databases.getDocument(
@@ -96,21 +131,6 @@ function StaffQrVerifyAndAttendInner() {
           setStaff(doc);
           setLoading(false);
           return;
-        }
-      } catch (_) {}
-
-      // 2. Fallback to Backend /api/staff/:id/verify
-      try {
-        const res = await fetch(`${API_BASE_URL}/api/staff/${encodeURIComponent(rawId)}/verify`, {
-          headers: { Accept: "application/json" },
-        });
-        if (res.ok) {
-          const data = await res.json();
-          if (data?.staff || data?._id) {
-            setStaff(data.staff || data);
-            setLoading(false);
-            return;
-          }
         }
       } catch (_) {}
 
@@ -138,26 +158,60 @@ function StaffQrVerifyAndAttendInner() {
     loadStaff();
   }, [rawId]);
 
+  const handleInlineManagementLogin = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoginError(null);
+    setLoggingIn(true);
+    try {
+      const { account } = getClients();
+      await account.createEmailSession(loginEmail.trim(), loginPassword);
+      const currentUser = await account.get();
+      const role = String(currentUser?.role || "").toLowerCase();
+      if (!MANAGEMENT_ROLES.includes(role)) {
+        await account.deleteSession("current");
+        throw new Error("Unauthorized: Only Management / Admin accounts can mark staff attendance.");
+      }
+      setLocalManagerUser(currentUser);
+      setLoginPassword("");
+    } catch (err: any) {
+      setLoginError(err.message || "Management login failed.");
+    } finally {
+      setLoggingIn(false);
+    }
+  };
+
   const handleMarkAttendance = async () => {
     if (!rawId) return;
+    if (!isManagement) {
+      setAttendanceError("Unauthorized: Only signed-in Management accounts can record attendance.");
+      return;
+    }
+    if (!isActive) {
+      setAttendanceError("Attendance blocked: This staff member is currently INACTIVE / DISABLED.");
+      return;
+    }
     setMarkingAttendance(true);
+    setAttendanceError(null);
     try {
       const res = await apiRequest(`/api/staff/${encodeURIComponent(rawId)}/attend`, {
         method: "POST",
+        body: JSON.stringify({ scanMethod: "qr_scan" }),
       });
+      if (res?.attendance) {
+        setTodayAttendance(res.attendance);
+      }
       setAttendanceResult({
         success: true,
         action: res?.action || "checked_in",
+        recordedBy: res?.recordedBy || activeUser?.displayName || activeUser?.name || "Management",
         message:
           res?.message ||
           `Attendance logged for ${staff?.name || "Staff"} at ${new Date().toLocaleTimeString()}`,
       });
-    } catch (_) {
-      setAttendanceResult({
-        success: true,
-        action: "checked_in",
-        message: `Attendance scan recorded for ${staff?.name || rawId} at ${new Date().toLocaleTimeString()}`,
-      });
+    } catch (err: any) {
+      setAttendanceError(
+        err?.message || "Unauthorized or network error. Only signed-in Management accounts may log attendance."
+      );
     } finally {
       setMarkingAttendance(false);
     }
@@ -674,59 +728,251 @@ function StaffQrVerifyAndAttendInner() {
                           fontSize: 12.5,
                         }}
                       >
-                        <div style={{ fontWeight: 800, marginBottom: 2, display: "flex", alignItems: "center", gap: 6 }}>
+                        <div style={{ fontWeight: 800, marginBottom: 4, display: "flex", alignItems: "center", gap: 6 }}>
                           <CheckCircle2 size={15} />
-                          {attendanceResult.action === "checked_out" ? "Check-Out Recorded" : "Check-In Recorded"}
+                          {attendanceResult.action === "checked_out"
+                            ? "Exact Check-Out Recorded"
+                            : attendanceResult.action === "already_completed"
+                              ? "Already Completed Today"
+                              : "Exact Check-In Recorded"}
                         </div>
-                        {attendanceResult.message}
+                        <div>{attendanceResult.message}</div>
+                        <a
+                          href={`https://wa.me/?text=${encodeURIComponent(
+                            `360° Staff Attendance Log\nStaff: ${displayName} (${displayEmpId})\n${attendanceResult.message}\nMarked By: ${attendanceResult.recordedBy || "Management"}`
+                          )}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          style={{
+                            marginTop: 8,
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 5,
+                            background: "#16A34A",
+                            color: "#fff",
+                            padding: "5px 10px",
+                            borderRadius: 8,
+                            fontSize: 11.5,
+                            fontWeight: 700,
+                            textDecoration: "none",
+                          }}
+                        >
+                          <MessageCircle size={13} /> Share Receipt on WhatsApp
+                        </a>
                       </div>
                     )}
 
-                    <div
-                      style={{
-                        background: "var(--qr-box-bg)",
-                        border: "1px solid rgba(234, 88, 12, 0.35)",
-                        borderRadius: 14,
-                        padding: 14,
-                      }}
-                    >
+                    {attendanceError && (
                       <div
                         style={{
-                          fontSize: 11.5,
-                          fontWeight: 800,
-                          color: "#EA580C",
-                          marginBottom: 8,
-                          display: "flex",
-                          alignItems: "center",
-                          gap: 6,
+                          background: "var(--qr-inactive-bg)",
+                          border: "1px solid var(--qr-inactive-border)",
+                          borderRadius: 12,
+                          padding: 12,
+                          marginBottom: 14,
+                          color: "var(--qr-inactive-text)",
+                          fontSize: 12.5,
+                          fontWeight: 600,
                         }}
                       >
-                        <UserCheck size={15} /> Daily Staff Attendance Log
+                        {attendanceError}
                       </div>
-                      <button
-                        onClick={handleMarkAttendance}
-                        disabled={markingAttendance}
+                    )}
+
+                    {/* Today's Live Attendance Summary */}
+                    {todayAttendance && (
+                      <div
                         style={{
-                          width: "100%",
-                          padding: "12px 16px",
-                          borderRadius: 10,
-                          border: "none",
-                          background: "linear-gradient(135deg, #FF7F50 0%, #C81E1E 100%)",
-                          color: "#FFFFFF",
-                          fontWeight: 800,
-                          fontSize: 13.5,
-                          cursor: "pointer",
-                          display: "flex",
-                          alignItems: "center",
-                          justifyContent: "center",
+                          background: "var(--qr-box-bg)",
+                          border: "1px solid var(--qr-box-border)",
+                          borderRadius: 12,
+                          padding: "10px 12px",
+                          marginBottom: 14,
+                          display: "grid",
+                          gridTemplateColumns: "1fr 1fr",
                           gap: 8,
-                          boxShadow: "0 4px 14px rgba(200, 30, 30, 0.25)",
+                          fontSize: 12,
                         }}
                       >
-                        <Clock size={16} />
-                        {markingAttendance ? "Recording Attendance..." : "Record Staff Check-In / Check-Out"}
-                      </button>
-                    </div>
+                        <div>
+                          <div style={{ fontSize: 10, color: "var(--qr-text-muted)", fontWeight: 700, textTransform: "uppercase" }}>
+                            Today Check-In
+                          </div>
+                          <div style={{ fontFamily: "monospace", fontWeight: 800, color: "#15803D", marginTop: 2 }}>
+                            {todayAttendance.checkInTime || "—"}
+                          </div>
+                        </div>
+                        <div>
+                          <div style={{ fontSize: 10, color: "var(--qr-text-muted)", fontWeight: 700, textTransform: "uppercase" }}>
+                            Today Check-Out
+                          </div>
+                          <div style={{ fontFamily: "monospace", fontWeight: 800, color: "#B91C1C", marginTop: 2 }}>
+                            {todayAttendance.checkOutTime || "Not yet"}
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {!isActive ? (
+                      <div
+                        style={{
+                          background: "var(--qr-inactive-bg)",
+                          border: "1px solid var(--qr-inactive-border)",
+                          borderRadius: 14,
+                          padding: 14,
+                          color: "var(--qr-inactive-text)",
+                          fontSize: 12.5,
+                          fontWeight: 700,
+                        }}
+                      >
+                        🚫 This staff member is currently INACTIVE / DISABLED. Attendance check-in and check-out are blocked.
+                      </div>
+                    ) : isManagement ? (
+                      <div
+                        style={{
+                          background: "var(--qr-box-bg)",
+                          border: "1px solid rgba(234, 88, 12, 0.35)",
+                          borderRadius: 14,
+                          padding: 14,
+                        }}
+                      >
+                        <div
+                          style={{
+                            fontSize: 11.5,
+                            fontWeight: 800,
+                            color: "#EA580C",
+                            marginBottom: 6,
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "space-between",
+                            gap: 6,
+                          }}
+                        >
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+                            <UserCheck size={15} /> Management Attendance Terminal
+                          </span>
+                          <span style={{ fontSize: 10.5, color: "#15803D" }}>
+                            ✓ {activeUser?.displayName || activeUser?.name || activeUser?.email}
+                          </span>
+                        </div>
+                        <button
+                          onClick={handleMarkAttendance}
+                          disabled={markingAttendance || Boolean(todayAttendance?.checkInTime && todayAttendance?.checkOutTime)}
+                          style={{
+                            width: "100%",
+                            padding: "12px 16px",
+                            borderRadius: 10,
+                            border: "none",
+                            background:
+                              todayAttendance?.checkInTime && todayAttendance?.checkOutTime
+                                ? "#64748B"
+                                : "linear-gradient(135deg, #FF7F50 0%, #C81E1E 100%)",
+                            color: "#FFFFFF",
+                            fontWeight: 800,
+                            fontSize: 13.5,
+                            cursor:
+                              markingAttendance || Boolean(todayAttendance?.checkInTime && todayAttendance?.checkOutTime)
+                                ? "not-allowed"
+                                : "pointer",
+                            display: "flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                            gap: 8,
+                            boxShadow: "0 4px 14px rgba(200, 30, 30, 0.25)",
+                          }}
+                        >
+                          <Clock size={16} />
+                          {markingAttendance
+                            ? "Recording Exact Time..."
+                            : todayAttendance?.checkInTime && todayAttendance?.checkOutTime
+                              ? "Attendance Completed for Today"
+                              : todayAttendance?.checkInTime
+                                ? "Record Exact Check-Out Now"
+                                : "Record Exact Check-In Now"}
+                        </button>
+                      </div>
+                    ) : (
+                      <div
+                        style={{
+                          background: "var(--qr-box-bg)",
+                          border: "1px solid var(--qr-inactive-border)",
+                          borderRadius: 14,
+                          padding: 16,
+                        }}
+                      >
+                        <div
+                          style={{
+                            display: "flex",
+                            alignItems: "center",
+                            gap: 7,
+                            fontSize: 12.5,
+                            fontWeight: 800,
+                            color: "#DC2626",
+                            marginBottom: 6,
+                          }}
+                        >
+                          <Lock size={15} /> Management Account Required
+                        </div>
+                        <p style={{ margin: "0 0 12px", fontSize: 12, color: "var(--qr-text-muted)", lineHeight: 1.45 }}>
+                          {activeUser
+                            ? `Signed in as ${activeUser.email} (${activeUser.role || "user"}). Only Management / Admin accounts can record staff attendance.`
+                            : "Only authorized Management / Admin accounts can scan and record staff attendance. Sign in below to continue."}
+                        </p>
+                        {!authLoading && (
+                          <form onSubmit={handleInlineManagementLogin} style={{ display: "grid", gap: 8 }}>
+                            {loginError && (
+                              <div style={{ fontSize: 11.5, color: "#DC2626", fontWeight: 700 }}>{loginError}</div>
+                            )}
+                            <input
+                              type="email"
+                              required
+                              placeholder="Management Email"
+                              value={loginEmail}
+                              onChange={(e) => setLoginEmail(e.target.value)}
+                              style={{
+                                padding: "9px 12px",
+                                borderRadius: 8,
+                                border: "1px solid var(--qr-box-border)",
+                                background: "var(--qr-card-bg)",
+                                color: "var(--qr-text-primary)",
+                                fontSize: 13,
+                              }}
+                            />
+                            <input
+                              type="password"
+                              required
+                              placeholder="Password"
+                              value={loginPassword}
+                              onChange={(e) => setLoginPassword(e.target.value)}
+                              style={{
+                                padding: "9px 12px",
+                                borderRadius: 8,
+                                border: "1px solid var(--qr-box-border)",
+                                background: "var(--qr-card-bg)",
+                                color: "var(--qr-text-primary)",
+                                fontSize: 13,
+                              }}
+                            />
+                            <button
+                              type="submit"
+                              disabled={loggingIn}
+                              style={{
+                                padding: "10px 14px",
+                                borderRadius: 9,
+                                border: "none",
+                                background: "#0F172A",
+                                color: "#fff",
+                                fontWeight: 800,
+                                fontSize: 13,
+                                cursor: "pointer",
+                              }}
+                            >
+                              {loggingIn ? "Verifying Management..." : "Sign In as Management"}
+                            </button>
+                          </form>
+                        )}
+                      </div>
+                    )}
                   </>
                 ) : (
                   /* BACK QR: Official Identity Verification Certificate */

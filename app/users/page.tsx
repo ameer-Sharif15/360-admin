@@ -9,6 +9,7 @@ import {
   X,
   User as UserIcon,
   Mail,
+  Phone,
   Shield,
   MapPin,
   RefreshCw,
@@ -25,6 +26,7 @@ type User = {
   username: string;
   displayName: string;
   email: string;
+  phone?: string;
   role: string;
   supportType?: "reception" | "services" | "kitchen";
   branchAssignedId?: string;
@@ -92,6 +94,7 @@ export default function UsersPage() {
     username: "",
     displayName: "",
     email: "",
+    phone: "",
     password: "",
     location: "",
   });
@@ -138,6 +141,7 @@ export default function UsersPage() {
     setEditingUser(user);
     setForm({
       displayName: user.displayName,
+      phone: user.phone || "",
       role: user.role,
       supportType: user.supportType,
       location: user.location,
@@ -155,6 +159,7 @@ export default function UsersPage() {
         editingUser.$id,
         {
           displayName: form.displayName,
+          phone: form.phone?.trim() || "",
           role: form.role,
           supportType: form.supportType || undefined,
           location: form.location || undefined,
@@ -202,6 +207,7 @@ export default function UsersPage() {
           username: createForm.username,
           displayName: createForm.displayName,
           email: createForm.email,
+          phone: createForm.phone?.trim() || "",
           password: createForm.password,
           role: createForm.role || "user",
           supportType:
@@ -224,6 +230,7 @@ export default function UsersPage() {
         username: "",
         displayName: "",
         email: "",
+        phone: "",
         password: "",
         location: "",
       });
@@ -304,12 +311,13 @@ export default function UsersPage() {
         const q = searchQuery.toLowerCase().trim();
         const matchName = (u.displayName || "").toLowerCase().includes(q);
         const matchEmail = (u.email || "").toLowerCase().includes(q);
+        const matchPhone = (u.phone || "").toLowerCase().includes(q);
         const matchUser = (u.username || "").toLowerCase().includes(q);
         const matchId = (u.$id || "").toLowerCase().includes(q);
         const matchRole = (u.role || "").toLowerCase().includes(q);
         const matchSupport = (u.supportType || "").toLowerCase().includes(q);
         const matchLocation = (u.location || "").toLowerCase().includes(q);
-        return matchName || matchEmail || matchUser || matchId || matchRole || matchSupport || matchLocation;
+        return matchName || matchEmail || matchPhone || matchUser || matchId || matchRole || matchSupport || matchLocation;
       }
 
       return true;
@@ -454,11 +462,30 @@ export default function UsersPage() {
                 style={inputStyle}
               />
               <input
+                type="tel"
+                placeholder="Phone / WhatsApp Number (e.g. 0803...)"
+                value={createForm.phone || ""}
+                onChange={(e) =>
+                  setCreateForm((f) => ({ ...f, phone: e.target.value }))
+                }
+                style={inputStyle}
+              />
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+              <input
                 type="password"
                 placeholder="Password (min 8 characters)"
                 value={createForm.password || ""}
                 onChange={(e) =>
                   setCreateForm((f) => ({ ...f, password: e.target.value }))
+                }
+                style={inputStyle}
+              />
+              <input
+                placeholder="Location / Branch (e.g. Keffi, Abuja)"
+                value={createForm.location || ""}
+                onChange={(e) =>
+                  setCreateForm((f) => ({ ...f, location: e.target.value }))
                 }
                 style={inputStyle}
               />
@@ -477,14 +504,6 @@ export default function UsersPage() {
                 <option value="admin">Admin</option>
                 <option value="super_admin">Super Admin</option>
               </select>
-              <input
-                placeholder="Location / Branch (e.g. Keffi, Abuja)"
-                value={createForm.location || ""}
-                onChange={(e) =>
-                  setCreateForm((f) => ({ ...f, location: e.target.value }))
-                }
-                style={inputStyle}
-              />
             </div>
             {createForm.role === "support" && (
               <select
@@ -560,6 +579,15 @@ export default function UsersPage() {
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
               <input
+                type="tel"
+                placeholder="Phone / WhatsApp Number (for Admin Bot & Contact)"
+                value={form.phone || ""}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, phone: e.target.value }))
+                }
+                style={inputStyle}
+              />
+              <input
                 placeholder="Location / Branch"
                 value={form.location || ""}
                 onChange={(e) =>
@@ -567,7 +595,9 @@ export default function UsersPage() {
                 }
                 style={inputStyle}
               />
-              {(form.role === "support" || editingUser.role === "support") && (
+            </div>
+            {(form.role === "support" || editingUser.role === "support") && (
+              <div>
                 <select
                   value={form.supportType || ""}
                   onChange={(e) =>
@@ -576,15 +606,15 @@ export default function UsersPage() {
                       supportType: e.target.value as any,
                     }))
                   }
-                  style={inputStyle}
+                  style={{ ...inputStyle, width: "100%" }}
                 >
                   <option value="">Select Support Type</option>
                   <option value="reception">Reception (Rooms & Food)</option>
                   <option value="kitchen">Kitchen (Food & Mini Mart)</option>
                   <option value="services">Services</option>
                 </select>
-              )}
-            </div>
+              </div>
+            )}
             <div style={{ display: "flex", gap: 8 }}>
               <LoaderButton onClick={handleSave} loading={savingUser} variant="primary">
                 {savingUser ? "Saving Changes..." : "Save Changes"}
@@ -902,6 +932,26 @@ export default function UsersPage() {
                       <span style={{ color: "#94A3B8", fontSize: 12, display: "inline-flex", alignItems: "center", gap: 3 }}>
                         <Mail size={11} /> {user.email}
                       </span>
+                      {user.phone ? (
+                        <a
+                          href={`tel:${user.phone}`}
+                          style={{
+                            color: "#0284C7",
+                            fontSize: 12,
+                            fontWeight: 600,
+                            textDecoration: "none",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 3,
+                          }}
+                        >
+                          <Phone size={11} /> {user.phone}
+                        </a>
+                      ) : (
+                        <span style={{ color: "#CBD5E1", fontSize: 11.5, fontStyle: "italic", display: "inline-flex", alignItems: "center", gap: 3 }}>
+                          <Phone size={10} /> No phone
+                        </span>
+                      )}
                       <span style={{ color: "#CBD5E1", fontSize: 11, fontFamily: "monospace" }}>
                         ID: {user.$id.slice(0, 10)}...
                       </span>

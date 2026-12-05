@@ -40,6 +40,13 @@ import {
   Layers,
   ChevronRight,
   ExternalLink,
+  Power,
+  Ban,
+  Banknote,
+  CalendarOff,
+  Camera,
+  MapPin,
+  Mail,
 } from "lucide-react";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -56,6 +63,7 @@ export type StaffMember = {
   role?: string;
   email?: string;
   phone?: string;
+  emergencyPhone?: string;
   department?: string;
   position?: string;
   employeeId?: string;
@@ -63,6 +71,11 @@ export type StaffMember = {
   photoUrl?: string;
   signatureUrl?: string;
   active: boolean;
+  statusReason?: string;
+  deactivatedAt?: string;
+  deactivatedBy?: string;
+  hireDate?: string;
+  createdAt?: string;
   bankName?: string;
   accountNumber?: string;
   accountName?: string;
@@ -80,6 +93,80 @@ export type StaffMember = {
     signatureScale?: number;
   };
   documents?: StaffDocument[];
+};
+
+export type StaffLoanItem = {
+  _id: string;
+  staffId: any;
+  name: string;
+  employeeId: string;
+  phone: string;
+  email?: string;
+  department?: string;
+  position?: string;
+  basicSalary: number;
+  maxEligibleAmount: number;
+  amountRequested: number;
+  approvedAmount: number;
+  repaymentMonths: number;
+  monthlyDeduction: number;
+  startDeductionMonth: string;
+  repaymentSchedule?: Array<{
+    month: string;
+    installmentNumber: number;
+    amount: number;
+    status: "scheduled" | "deducted";
+    deductedAt?: string;
+  }>;
+  paidAmount: number;
+  remainingBalance: number;
+  purpose: string;
+  bankName?: string;
+  accountNumber?: string;
+  accountName?: string;
+  guarantorName?: string;
+  guarantorPhone?: string;
+  status: "pending" | "approved" | "disbursed" | "repaid" | "rejected";
+  reviewNotes?: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  createdAt: string;
+};
+
+export type StaffLeaveItem = {
+  _id: string;
+  staffId: any;
+  name: string;
+  employeeId: string;
+  phone: string;
+  email?: string;
+  department?: string;
+  position?: string;
+  emergencyPhone?: string;
+  leaveCategory: "standard" | "emergency";
+  leaveType: string;
+  startDate: string;
+  endDate: string;
+  totalDays: number;
+  requestMonth: string;
+  reason: string;
+  reliefStaffName?: string;
+  reliefStaffPhone?: string;
+  liveEvidence?: Array<{
+    url: string;
+    mediaType: "image" | "video";
+    capturedLive: boolean;
+    capturedAt?: string;
+    latitude?: number;
+    longitude?: number;
+    caption?: string;
+  }>;
+  status: "pending" | "approved" | "rejected";
+  reviewNotes?: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  attendanceSynced?: boolean;
+  createdAt: string;
 };
 
 export type StaffSubmissionItem = {
@@ -109,6 +196,7 @@ export type MonthlyPayrollRecord = {
   staffId: string;
   month: string;
   staffName: string;
+  phone?: string;
   department?: string;
   position?: string;
   employeeId?: string;
@@ -118,6 +206,9 @@ export type MonthlyPayrollRecord = {
   basicSalary: number;
   allowances: number;
   deductions: number;
+  loanDeduction?: number;
+  loanId?: string;
+  loanInstallmentLabel?: string;
   deductionReason?: string;
   netSalary: number;
   status: "pending" | "approved" | "paid";
@@ -185,11 +276,39 @@ function LoaderButton({
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export default function StaffsPage() {
-  const [activeTab, setActiveTab] = useState<"directory" | "salary" | "documents" | "submissions">("directory");
+  const [activeTab, setActiveTab] = useState<"directory" | "salary" | "documents" | "submissions" | "loans" | "leaves">("directory");
   const [staff, setStaff] = useState<StaffMember[]>([]);
+  const [staffStatusFilter, setStaffStatusFilter] = useState<"all" | "active" | "inactive">("all");
+  const [togglingStatusId, setTogglingStatusId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
+
+  // Staff Loans State
+  const [loans, setLoans] = useState<StaffLoanItem[]>([]);
+  const [pendingLoansCount, setPendingLoansCount] = useState(0);
+  const [loadingLoans, setLoadingLoans] = useState(false);
+  const [loanFilter, setLoanFilter] = useState<"pending" | "all" | "approved" | "disbursed" | "repaid" | "rejected">("pending");
+  const [loanSearch, setLoanSearch] = useState("");
+  const [reviewingLoan, setReviewingLoan] = useState<StaffLoanItem | null>(null);
+  const [loanApproveAmount, setLoanApproveAmount] = useState<number>(0);
+  const [loanStartMonth, setLoanStartMonth] = useState<string>(`${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}`);
+  const [loanRejectReason, setLoanRejectReason] = useState("");
+  const [showLoanRejectInput, setShowLoanRejectInput] = useState(false);
+  const [loanActionLoading, setLoanActionLoading] = useState(false);
+
+  // Staff Leaves State
+  const [leaves, setLeaves] = useState<StaffLeaveItem[]>([]);
+  const [pendingLeavesCount, setPendingLeavesCount] = useState(0);
+  const [loadingLeaves, setLoadingLeaves] = useState(false);
+  const [leaveFilter, setLeaveFilter] = useState<"pending" | "all" | "approved" | "rejected">("pending");
+  const [leaveCategoryFilter, setLeaveCategoryFilter] = useState<"all" | "standard" | "emergency">("all");
+  const [leaveSearch, setLeaveSearch] = useState("");
+  const [reviewingLeave, setReviewingLeave] = useState<StaffLeaveItem | null>(null);
+  const [leaveRejectReason, setLeaveRejectReason] = useState("");
+  const [showLeaveRejectInput, setShowLeaveRejectInput] = useState(false);
+  const [leaveActionLoading, setLeaveActionLoading] = useState(false);
+  const [detectedLoansForMonth, setDetectedLoansForMonth] = useState<number>(0);
 
   // Staff Form Submissions State
   const [submissions, setSubmissions] = useState<StaffSubmissionItem[]>([]);
@@ -409,17 +528,20 @@ export default function StaffsPage() {
   }, [error]);
 
   const fetchStaff = async () => {
-    if (!clientBundle) return;
     setLoading(true);
     try {
-      const res = await clientBundle.databases.listDocuments<StaffMember & Models.Document>(
-        clientBundle.databaseId, clientBundle.COLLECTIONS[COLLECTION_KEY],
-        [Query.orderDesc("$createdAt")]
-      );
-      setStaff(res.documents);
-      fetchMonthlyPayroll(selectedYear, selectedMonth, res.documents);
+      const res = await apiRequest("/api/staff?all=true");
+      const rawList = Array.isArray(res) ? res : Array.isArray(res?.documents) ? res.documents : [];
+      const normalized: StaffMember[] = rawList.map((doc: any) => ({
+        ...doc,
+        $id: doc._id || doc.$id,
+        _id: doc._id || doc.$id,
+        active: doc.active !== false,
+      }));
+      setStaff(normalized);
+      fetchMonthlyPayroll(selectedYear, selectedMonth, normalized);
       if (selectedStaffForDocs) {
-        const updated = res.documents.find((s) => s.$id === selectedStaffForDocs.$id);
+        const updated = normalized.find((s) => s.$id === selectedStaffForDocs.$id);
         if (updated) setSelectedStaffForDocs(updated);
       }
     } catch (e: any) { setError(e.message); }
@@ -427,6 +549,210 @@ export default function StaffsPage() {
   };
 
   useEffect(() => { fetchStaff(); }, [clientBundle]);
+
+  const handleToggleStaffStatus = async (member: StaffMember) => {
+    const nextActive = !member.active;
+    let reason = "";
+    if (!nextActive) {
+      const promptRes = window.prompt(
+        `Disable ${member.name}? Enter optional reason (e.g. Resigned, Suspended, Terminated):`,
+        member.statusReason || ""
+      );
+      if (promptRes === null) return; // cancelled
+      reason = promptRes.trim();
+    }
+    setTogglingStatusId(member.$id);
+    setError(null);
+    try {
+      const res = await apiRequest(`/api/staff/${member.$id}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ active: nextActive, reason }),
+      });
+      setSuccessMsg(
+        res?.message || `${member.name} has been ${nextActive ? "activated" : "disabled"}.`
+      );
+      await fetchStaff();
+    } catch (err: any) {
+      setError("Status update failed: " + err.message);
+    } finally {
+      setTogglingStatusId(null);
+    }
+  };
+
+  // ─── Fetch Staff Loans ────────────────────────────────────────────────────
+  const fetchLoans = async () => {
+    setLoadingLoans(true);
+    try {
+      const res = await apiRequest(
+        `/api/staff-requests/loans?status=${loanFilter}&search=${encodeURIComponent(loanSearch)}`
+      );
+      if (res && res.success) {
+        setLoans(res.loans || []);
+        if (typeof res.pendingCount === "number") setPendingLoansCount(res.pendingCount);
+      }
+    } catch (err: any) {
+      console.warn("Could not fetch staff loans:", err);
+    } finally {
+      setLoadingLoans(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchLoans();
+  }, [loanFilter, loanSearch]);
+
+  const handleApproveLoan = async (loan: StaffLoanItem, markDisbursed = false) => {
+    setLoanActionLoading(true);
+    try {
+      const res = await apiRequest(`/api/staff-requests/loans/${loan._id}/approve`, {
+        method: "POST",
+        body: JSON.stringify({
+          approvedAmount: loanApproveAmount || loan.amountRequested,
+          startDeductionMonth: loanStartMonth,
+          markDisbursed,
+        }),
+      });
+      if (res && res.success) {
+        setSuccessMsg(res.message || "Loan approved and synced with payroll!");
+        setReviewingLoan(null);
+        await fetchLoans();
+        await fetchMonthlyPayroll();
+      } else {
+        throw new Error(res?.message || "Failed to approve loan");
+      }
+    } catch (err: any) {
+      setError("Loan approval failed: " + err.message);
+    } finally {
+      setLoanActionLoading(false);
+    }
+  };
+
+  const handleRejectLoan = async (loanId: string) => {
+    setLoanActionLoading(true);
+    try {
+      const res = await apiRequest(`/api/staff-requests/loans/${loanId}/reject`, {
+        method: "POST",
+        body: JSON.stringify({ reason: loanRejectReason || "Rejected by Management" }),
+      });
+      if (res && res.success) {
+        setSuccessMsg("Loan request rejected.");
+        setReviewingLoan(null);
+        setShowLoanRejectInput(false);
+        setLoanRejectReason("");
+        await fetchLoans();
+      }
+    } catch (err: any) {
+      setError("Loan rejection failed: " + err.message);
+    } finally {
+      setLoanActionLoading(false);
+    }
+  };
+
+  const handleUpdateLoanStatus = async (loanId: string, status: "disbursed" | "repaid") => {
+    setLoanActionLoading(true);
+    try {
+      const res = await apiRequest(`/api/staff-requests/loans/${loanId}/status`, {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      });
+      if (res && res.success) {
+        setSuccessMsg(res.message || `Loan marked as ${status}.`);
+        setReviewingLoan(null);
+        await fetchLoans();
+        await fetchMonthlyPayroll();
+      }
+    } catch (err: any) {
+      setError("Failed to update loan status: " + err.message);
+    } finally {
+      setLoanActionLoading(false);
+    }
+  };
+
+  const handleDeleteLoan = async (loanId: string) => {
+    if (!confirm("Permanently delete this loan record?")) return;
+    try {
+      await apiRequest(`/api/staff-requests/loans/${loanId}`, { method: "DELETE" });
+      setSuccessMsg("Loan record deleted.");
+      if (reviewingLoan?._id === loanId) setReviewingLoan(null);
+      await fetchLoans();
+    } catch (err: any) {
+      setError("Delete failed: " + err.message);
+    }
+  };
+
+  // ─── Fetch Staff Leaves ───────────────────────────────────────────────────
+  const fetchLeaves = async () => {
+    setLoadingLeaves(true);
+    try {
+      const res = await apiRequest(
+        `/api/staff-requests/leaves?status=${leaveFilter}&category=${leaveCategoryFilter}&search=${encodeURIComponent(leaveSearch)}`
+      );
+      if (res && res.success) {
+        setLeaves(res.leaves || []);
+        if (typeof res.pendingCount === "number") setPendingLeavesCount(res.pendingCount);
+      }
+    } catch (err: any) {
+      console.warn("Could not fetch staff leaves:", err);
+    } finally {
+      setLoadingLeaves(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchLeaves();
+  }, [leaveFilter, leaveCategoryFilter, leaveSearch]);
+
+  const handleApproveLeave = async (leaveId: string) => {
+    setLeaveActionLoading(true);
+    try {
+      const res = await apiRequest(`/api/staff-requests/leaves/${leaveId}/approve`, {
+        method: "POST",
+        body: JSON.stringify({ syncAttendance: true }),
+      });
+      if (res && res.success) {
+        setSuccessMsg(res.message || "Leave approved and synced to Attendance!");
+        setReviewingLeave(null);
+        await fetchLeaves();
+      }
+    } catch (err: any) {
+      setError("Leave approval failed: " + err.message);
+    } finally {
+      setLeaveActionLoading(false);
+    }
+  };
+
+  const handleRejectLeave = async (leaveId: string) => {
+    setLeaveActionLoading(true);
+    try {
+      const res = await apiRequest(`/api/staff-requests/leaves/${leaveId}/reject`, {
+        method: "POST",
+        body: JSON.stringify({ reason: leaveRejectReason || "Rejected by Management" }),
+      });
+      if (res && res.success) {
+        setSuccessMsg("Leave request rejected.");
+        setReviewingLeave(null);
+        setShowLeaveRejectInput(false);
+        setLeaveRejectReason("");
+        await fetchLeaves();
+      }
+    } catch (err: any) {
+      setError("Leave rejection failed: " + err.message);
+    } finally {
+      setLeaveActionLoading(false);
+    }
+  };
+
+  const handleDeleteLeave = async (leaveId: string) => {
+    if (!confirm("Permanently delete this leave record?")) return;
+    try {
+      await apiRequest(`/api/staff-requests/leaves/${leaveId}`, { method: "DELETE" });
+      setSuccessMsg("Leave record deleted.");
+      if (reviewingLeave?._id === leaveId) setReviewingLeave(null);
+      await fetchLeaves();
+    } catch (err: any) {
+      setError("Delete failed: " + err.message);
+    }
+  };
 
   // ─── Fetch Staff Form Submissions ─────────────────────────────────────────
   const fetchSubmissions = async () => {
@@ -508,44 +834,53 @@ export default function StaffsPage() {
     }
   };
 
-  // ─── Fetch Monthly Payroll Records (Merged with Staff Roster) ─────────────
+  // ─── Fetch Monthly Payroll Records (Merged with Active Staff Roster + Auto Loan Detection) ───
   const fetchMonthlyPayroll = async (year = selectedYear, month = selectedMonth, currentStaff = staff) => {
     const monthKey = `${year}-${month}`;
     setLoadingMonthlyPayroll(true);
     try {
       const res = await apiRequest(`/api/payroll?month=${monthKey}`);
       const savedList: MonthlyPayrollRecord[] = (res && Array.isArray(res.records)) ? res.records : [];
+      const activeLoanMap: Record<string, any> = (res && res.activeLoanDeductions) ? res.activeLoanDeductions : {};
+      setDetectedLoansForMonth(Object.keys(activeLoanMap).length);
+
       const savedMap = new Map<string, MonthlyPayrollRecord>();
       savedList.forEach((r) => {
         if (r.staffId) savedMap.set(String(r.staffId), r);
       });
 
-      // Target staff roster: currentStaff or state staff
-      const roster = currentStaff.length > 0 ? currentStaff : staff;
+      // Only auto-seed ACTIVE staff into new monthly schedules; inactive staff still appear if they have a saved record
+      const fullRoster = currentStaff.length > 0 ? currentStaff : staff;
+      const activeRoster = fullRoster.filter((s) => s.active !== false);
 
-      // Merge saved overrides with active staff roster
-      const combined: MonthlyPayrollRecord[] = roster.map((s) => {
+      const combined: MonthlyPayrollRecord[] = activeRoster.map((s) => {
         const saved = savedMap.get(String(s.$id));
+        const loanInfo = activeLoanMap[String(s.$id)];
         if (saved) {
           return {
             ...saved,
             staffName: saved.staffName || s.name,
+            phone: saved.phone || s.phone,
             department: saved.department || s.department,
             position: saved.position || s.position,
             employeeId: saved.employeeId || s.employeeId,
             bankName: saved.bankName || s.bankName,
             accountNumber: saved.accountNumber || s.accountNumber,
             accountName: saved.accountName || s.accountName || s.name,
+            loanId: saved.loanId || loanInfo?.loanId || "",
+            loanDeduction: saved.loanDeduction || loanInfo?.amount || 0,
+            loanInstallmentLabel: saved.loanInstallmentLabel || loanInfo?.label || "",
           };
         }
-        // Staff member hasn't been individually modified for this month: seed base pay & bank info
+        // Staff member hasn't been individually modified for this month: seed base pay + auto-detected loan deduction
         const basic = Number(s.basicSalary) || 0;
         const allow = Number(s.allowances) || 0;
-        const deduct = 0;
+        const loanDed = loanInfo ? Number(loanInfo.amount) || 0 : 0;
         return {
           staffId: s.$id,
           month: monthKey,
           staffName: s.name,
+          phone: s.phone || "",
           department: s.department,
           position: s.position,
           employeeId: s.employeeId,
@@ -554,14 +889,17 @@ export default function StaffsPage() {
           accountName: s.accountName || s.name,
           basicSalary: basic,
           allowances: allow,
-          deductions: deduct,
-          deductionReason: "",
-          netSalary: Math.max(0, basic + allow - deduct),
+          deductions: loanDed,
+          loanDeduction: loanDed,
+          loanId: loanInfo?.loanId || "",
+          loanInstallmentLabel: loanInfo?.label || "",
+          deductionReason: loanInfo?.label || "",
+          netSalary: Math.max(0, basic + allow - loanDed),
           status: "pending",
         };
       });
 
-      // Append any historical saved records in MongoDB that might not currently be active in Appwrite
+      // Append any historical saved records in MongoDB (e.g. for staff who were later disabled)
       savedList.forEach((r) => {
         if (!combined.some((c) => String(c.staffId) === String(r.staffId))) {
           combined.push(r);
@@ -571,11 +909,12 @@ export default function StaffsPage() {
       setMonthlyRecords(combined);
     } catch (err: any) {
       console.warn("Payroll fetch notice:", err.message);
-      const roster = currentStaff.length > 0 ? currentStaff : staff;
+      const roster = (currentStaff.length > 0 ? currentStaff : staff).filter((s) => s.active !== false);
       const defaultRecords: MonthlyPayrollRecord[] = roster.map((s) => ({
         staffId: s.$id,
         month: monthKey,
         staffName: s.name,
+        phone: s.phone || "",
         department: s.department,
         position: s.position,
         employeeId: s.employeeId,
@@ -855,6 +1194,7 @@ export default function StaffsPage() {
       staffId: editingMonthRecord.staffId,
       month: monthKey,
       staffName: editingMonthRecord.staffName,
+      phone: editingMonthRecord.phone || "",
       department: editingMonthRecord.department,
       position: editingMonthRecord.position,
       employeeId: editingMonthRecord.employeeId,
@@ -864,6 +1204,9 @@ export default function StaffsPage() {
       basicSalary: basic,
       allowances: allowances,
       deductions: deductions,
+      loanId: editingMonthRecord.loanId || "",
+      loanDeduction: editingMonthRecord.loanDeduction || 0,
+      loanInstallmentLabel: editingMonthRecord.loanInstallmentLabel || "",
       deductionReason: editMonthDeductionReason,
       netSalary: netSalary,
       status: editMonthStatus,
@@ -1434,7 +1777,7 @@ export default function StaffsPage() {
 
         {/* ── Tabs ──────────────────────────────────────────────────────────── */}
         <div className="staff-tabs">
-          {(["directory", "salary", "documents", "submissions"] as const).map((tab) => (
+          {(["directory", "salary", "documents", "submissions", "loans", "leaves"] as const).map((tab) => (
             <button key={tab} onClick={() => setActiveTab(tab)} className="staff-tab-btn" style={{
               borderBottom: activeTab === tab ? "3px solid #ff7f50" : "3px solid transparent",
               color: activeTab === tab ? "#ff7f50" : "#6B7280",
@@ -1443,33 +1786,37 @@ export default function StaffsPage() {
               {tab === "directory" ? (
                 <><Users size={15} /> Staff Directory ({staff.length})</>
               ) : tab === "salary" ? (
-                <><DollarSign size={15} /> Monthly Salary & Banking</>
+                <><DollarSign size={15} /> Monthly Salary &amp; Banking</>
               ) : tab === "documents" ? (
                 <><FolderOpen size={15} /> Documents</>
-              ) : (
+              ) : tab === "submissions" ? (
                 <>
-                  <FileText size={15} /> Staff Form Submissions
+                  <FileText size={15} /> Profile Submissions
                   {pendingSubmissionsCount > 0 ? (
-                    <span style={{
-                      background: "#EF4444",
-                      color: "#FFFFFF",
-                      borderRadius: "9999px",
-                      padding: "1px 7px",
-                      fontSize: 11,
-                      fontWeight: 800,
-                    }}>
+                    <span style={{ background: "#EF4444", color: "#FFFFFF", borderRadius: "9999px", padding: "1px 7px", fontSize: 11, fontWeight: 800 }}>
                       {pendingSubmissionsCount}
                     </span>
                   ) : (
-                    <span style={{
-                      background: "#E2E8F0",
-                      color: "#475569",
-                      borderRadius: "9999px",
-                      padding: "1px 7px",
-                      fontSize: 11,
-                      fontWeight: 700,
-                    }}>
+                    <span style={{ background: "#E2E8F0", color: "#475569", borderRadius: "9999px", padding: "1px 7px", fontSize: 11, fontWeight: 700 }}>
                       {submissions.length}
+                    </span>
+                  )}
+                </>
+              ) : tab === "loans" ? (
+                <>
+                  <Banknote size={15} /> Loan Requests
+                  {pendingLoansCount > 0 && (
+                    <span style={{ background: "#7C3AED", color: "#FFFFFF", borderRadius: "9999px", padding: "1px 7px", fontSize: 11, fontWeight: 800 }}>
+                      {pendingLoansCount}
+                    </span>
+                  )}
+                </>
+              ) : (
+                <>
+                  <CalendarOff size={15} /> Leave Requests
+                  {pendingLeavesCount > 0 && (
+                    <span style={{ background: "#EA580C", color: "#FFFFFF", borderRadius: "9999px", padding: "1px 7px", fontSize: 11, fontWeight: 800 }}>
+                      {pendingLeavesCount}
                     </span>
                   )}
                 </>
@@ -1501,9 +1848,15 @@ export default function StaffsPage() {
               <label style={lbl}>Full Name *<input placeholder="Ex: John Doe" required value={form.name || ""} onChange={(e) => setForm({ ...form, name: e.target.value })} style={inp} /></label>
               <label style={lbl}>Employee ID<input placeholder="Ex: 360-STF-014" value={form.employeeId || ""} onChange={(e) => setForm({ ...form, employeeId: e.target.value })} style={inp} /></label>
               <label style={lbl}>Email<input type="email" placeholder="john@360degreeglobal.org" value={form.email || ""} onChange={(e) => setForm({ ...form, email: e.target.value })} style={inp} /></label>
-              <label style={lbl}>Phone<input placeholder="08012345678" value={form.phone || ""} onChange={(e) => setForm({ ...form, phone: e.target.value })} style={inp} /></label>
+              <label style={lbl}>Primary Phone *<input placeholder="08012345678" value={form.phone || ""} onChange={(e) => setForm({ ...form, phone: e.target.value })} style={inp} /></label>
+              <label style={lbl}>Emergency / Secondary Phone<input placeholder="08098765432 (optional)" value={form.emergencyPhone || ""} onChange={(e) => setForm({ ...form, emergencyPhone: e.target.value })} style={inp} /></label>
+              <label style={lbl}>Hire / Start Date (for 2-month eligibility)<input type="date" value={form.hireDate ? String(form.hireDate).split("T")[0] : ""} onChange={(e) => setForm({ ...form, hireDate: e.target.value })} style={inp} /></label>
               <label style={lbl}>Department<input placeholder="Security, Kitchen, Management…" value={form.department || ""} onChange={(e) => setForm({ ...form, department: e.target.value })} style={inp} /></label>
               <label style={lbl}>Position / Rank<input placeholder="Supervisor, Receptionist…" value={form.position || ""} onChange={(e) => setForm({ ...form, position: e.target.value })} style={inp} /></label>
+              <label style={{ ...lbl, gridColumn: "span 2", flexDirection: "row", alignItems: "center", gap: 10, background: "#F8FAFC", padding: "10px 14px", borderRadius: 10, border: "1px solid #E2E8F0" }}>
+                <input type="checkbox" checked={form.active !== false} onChange={(e) => setForm({ ...form, active: e.target.checked })} style={{ width: 18, height: 18 }} />
+                <span>Staff Account Status: <strong style={{ color: form.active !== false ? "#15803D" : "#DC2626" }}>{form.active !== false ? "ACTIVE" : "DISABLED / INACTIVE"}</strong></span>
+              </label>
 
               {/* Photo */}
               <div style={{ gridColumn: "span 2", background: "#F9FAFB", padding: 16, borderRadius: 12 }}>
@@ -1546,19 +1899,54 @@ export default function StaffsPage() {
         )}
 
         {/* ── VIEW 1: STAFF DIRECTORY ────────────────────────────────────── */}
-        {activeTab === "directory" && (
+        {activeTab === "directory" && (() => {
+          const activeCount = staff.filter((s) => s.active !== false).length;
+          const inactiveCount = staff.filter((s) => s.active === false).length;
+          const visibleStaff = staff.filter((s) => {
+            if (staffStatusFilter === "active") return s.active !== false;
+            if (staffStatusFilter === "inactive") return s.active === false;
+            return true;
+          });
+          return (
           <div style={card}>
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16 }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 16, flexWrap: "wrap", gap: 12 }}>
               <div>
-                <h3 style={{ margin: "0 0 4px" }}>Active Staff Roster ({staff.length})</h3>
-                <p style={{ margin: 0, fontSize: 13, color: "#666" }}>Select staff to preview or generate high-res CR80 vertical ID badges</p>
+                <h3 style={{ margin: "0 0 4px" }}>Staff Roster ({visibleStaff.length})</h3>
+                <p style={{ margin: 0, fontSize: 13, color: "#666" }}>Manage active/disabled status, contact numbers, and CR80 vertical ID badges</p>
               </div>
-              {staff.length > 0 && (
-                <div style={{ display: "flex", gap: 8 }}>
-                  <button onClick={() => setSelectedIds(new Set(staff.map((s) => s.$id)))} style={{ ...smallBtn, background: "#EFF6FF", color: "#1D4ED8" }}>Select All</button>
-                  <button onClick={() => setSelectedIds(new Set())} style={{ ...smallBtn }}>Clear</button>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                <div style={{ display: "flex", background: "#F1F5F9", padding: 3, borderRadius: 10, gap: 2 }}>
+                  {([
+                    { id: "all", label: `All (${staff.length})` },
+                    { id: "active", label: `Active (${activeCount})` },
+                    { id: "inactive", label: `Disabled (${inactiveCount})` },
+                  ] as const).map((pill) => (
+                    <button
+                      key={pill.id}
+                      onClick={() => setStaffStatusFilter(pill.id)}
+                      style={{
+                        border: "none",
+                        background: staffStatusFilter === pill.id ? "#FFFFFF" : "transparent",
+                        color: staffStatusFilter === pill.id ? "#0F172A" : "#64748B",
+                        fontWeight: staffStatusFilter === pill.id ? 700 : 500,
+                        padding: "6px 12px",
+                        borderRadius: 8,
+                        fontSize: 12,
+                        cursor: "pointer",
+                        boxShadow: staffStatusFilter === pill.id ? "0 1px 3px rgba(0,0,0,0.1)" : "none",
+                      }}
+                    >
+                      {pill.label}
+                    </button>
+                  ))}
                 </div>
-              )}
+                {visibleStaff.length > 0 && (
+                  <>
+                    <button onClick={() => setSelectedIds(new Set(visibleStaff.map((s) => s.$id)))} style={{ ...smallBtn, background: "#EFF6FF", color: "#1D4ED8" }}>Select All</button>
+                    <button onClick={() => setSelectedIds(new Set())} style={{ ...smallBtn }}>Clear</button>
+                  </>
+                )}
+              </div>
             </div>
 
             {loading ? (
@@ -1570,15 +1958,15 @@ export default function StaffsPage() {
                     <tr style={{ borderBottom: "2px solid #F3F4F6", background: "#FAFAFA" }}>
                       <th style={{ padding: "12px 8px" }}></th>
                       <th style={{ padding: 12 }}>Photo</th>
-                      <th style={{ padding: 12 }}>Staff Details</th>
-                      <th style={{ padding: 12 }}>Dept & Rank</th>
+                      <th style={{ padding: 12 }}>Staff Details &amp; Contact</th>
+                      <th style={{ padding: 12 }}>Dept &amp; Rank</th>
                       <th style={{ padding: 12 }}>Status</th>
                       <th style={{ padding: 12, textAlign: "right" }}>Actions</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {staff.map((m) => (
-                      <tr key={m.$id} style={{ borderBottom: "1px solid #F3F4F6" }}>
+                    {visibleStaff.map((m) => (
+                      <tr key={m.$id} style={{ borderBottom: "1px solid #F3F4F6", opacity: m.active ? 1 : 0.72, background: m.active ? "transparent" : "#FEF2F244" }}>
                         <td style={{ padding: "10px 8px" }}>
                           <input type="checkbox" checked={selectedIds.has(m.$id)} onChange={() => toggleSelection(m.$id)} />
                         </td>
@@ -1589,8 +1977,26 @@ export default function StaffsPage() {
                         </td>
                         <td style={{ padding: 10 }}>
                           <div style={{ fontWeight: 700, color: "#111" }}>{m.name}</div>
-                          <div style={{ fontSize: 12, color: "#666" }}>ID: {m.employeeId || "N/A"}</div>
-                          <div style={{ fontSize: 12, color: "#888" }}>{m.phone || m.email || "—"}</div>
+                          <div style={{ fontSize: 12, color: "#666", fontFamily: "monospace" }}>ID: {m.employeeId || "N/A"}</div>
+                          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 3 }}>
+                            {m.phone ? (
+                              <a href={`tel:${m.phone}`} style={{ fontSize: 12, color: "#0284C7", fontWeight: 600, textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 3 }}>
+                                <Phone size={11} /> {m.phone}
+                              </a>
+                            ) : (
+                              <span style={{ fontSize: 11.5, color: "#94A3B8" }}>No phone</span>
+                            )}
+                            {m.email && (
+                              <span style={{ fontSize: 11.5, color: "#64748B", display: "inline-flex", alignItems: "center", gap: 3 }}>
+                                <Mail size={11} /> {m.email}
+                              </span>
+                            )}
+                          </div>
+                          {m.emergencyPhone && (
+                            <div style={{ fontSize: 11, color: "#B45309", marginTop: 2 }}>
+                              Emergency: {m.emergencyPhone}
+                            </div>
+                          )}
                         </td>
                         <td style={{ padding: 10 }}>
                           <div style={{ fontWeight: 600 }}>{m.department || "General"}</div>
@@ -1602,11 +2008,33 @@ export default function StaffsPage() {
                             background: m.active ? "#DCFCE7" : "#FEE2E2",
                             color: m.active ? "#15803D" : "#B91C1C",
                           }}>
-                            {m.active ? "Active" : "Inactive"}
+                            {m.active ? "Active" : "Disabled"}
                           </span>
+                          {!m.active && m.statusReason && (
+                            <div style={{ fontSize: 10.5, color: "#991B1B", marginTop: 3, maxWidth: 140 }}>
+                              {m.statusReason}
+                            </div>
+                          )}
                         </td>
                         <td style={{ padding: 10, textAlign: "right" }}>
-                          <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", alignItems: "center" }}>
+                          <div style={{ display: "flex", gap: 6, justifyContent: "flex-end", alignItems: "center", flexWrap: "wrap" }}>
+                            <LoaderButton
+                              loading={togglingStatusId === m.$id}
+                              onClick={() => handleToggleStaffStatus(m)}
+                              title={m.active ? "Disable this staff member" : "Re-activate this staff member"}
+                              style={{
+                                ...smallBtn,
+                                background: m.active ? "#FEF3C7" : "#DCFCE7",
+                                color: m.active ? "#B45309" : "#15803D",
+                                border: m.active ? "1px solid #FDE68A" : "1px solid #86EFAC",
+                                display: "inline-flex",
+                                alignItems: "center",
+                                gap: 4,
+                              }}
+                            >
+                              {m.active ? <Ban size={12} /> : <Power size={12} />}
+                              {m.active ? "Disable" : "Activate"}
+                            </LoaderButton>
                             <LoaderButton onClick={() => handleSingleGenerate(m)} style={{ ...smallBtn, background: "#EFF6FF", color: "#1D4ED8", display: "inline-flex", alignItems: "center", gap: 4 }}>
                               <IdCard size={12} /> ID Card
                             </LoaderButton>
@@ -1622,13 +2050,14 @@ export default function StaffsPage() {
                     ))}
                   </tbody>
                 </table>
-                {staff.length === 0 && !loading && (
-                  <div style={{ textAlign: "center", padding: 40, color: "#9CA3AF" }}>No staff registered yet. Click &quot;Add Staff&quot; above.</div>
+                {visibleStaff.length === 0 && !loading && (
+                  <div style={{ textAlign: "center", padding: 40, color: "#9CA3AF" }}>No staff found for this filter.</div>
                 )}
               </div>
             )}
           </div>
-        )}
+          );
+        })()}
 
         {/* ── VIEW 2: MONTHLY SALARY & BANKING ────────────────────────────── */}
         {activeTab === "salary" && (
@@ -1786,6 +2215,30 @@ export default function StaffsPage() {
                   </div>
                 </div>
 
+                {/* Auto-Detected Staff Loan Deductions Banner */}
+                {detectedLoansForMonth > 0 && (
+                  <div
+                    style={{
+                      background: "#F5F3FF",
+                      border: "1px solid #DDD6FE",
+                      borderRadius: 10,
+                      padding: "10px 14px",
+                      marginBottom: 14,
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 10,
+                      fontSize: 12.5,
+                      color: "#5B21B6",
+                      fontWeight: 700,
+                    }}
+                  >
+                    <Banknote size={16} color="#7C3AED" />
+                    <span>
+                      Salary Loan Auto-Detection Active: {detectedLoansForMonth} staff loan installment(s) (10%/month) have been automatically detected and applied to {selectedMonthName} {selectedYear} deductions.
+                    </span>
+                  </div>
+                )}
+
                 {/* Search / Filter Staff in this Month */}
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 12, marginBottom: 14, flexWrap: "wrap" }}>
                   <div style={{ position: "relative", flex: 1, minWidth: 260, maxWidth: 420 }}>
@@ -1873,6 +2326,11 @@ export default function StaffsPage() {
                                   <div style={{ fontSize: 11, color: "#64748B", marginTop: 2 }}>
                                     <span style={{ fontWeight: 600, color: "#1E40AF" }}>{r.employeeId || "—"}</span> · {r.department || "General"} {r.position ? `· ${r.position}` : ""}
                                   </div>
+                                  {r.phone && (
+                                    <div style={{ fontSize: 11, color: "#0284C7", fontWeight: 600, marginTop: 2 }}>
+                                      📞 {r.phone}
+                                    </div>
+                                  )}
                                 </td>
                                 <td style={{ padding: "12px" }}>
                                   <div style={{ fontWeight: 700, fontSize: 13, color: "#1E293B" }}>{r.bankName || <span style={{ color: "#aaa" }}>—</span>}</div>
@@ -1888,7 +2346,12 @@ export default function StaffsPage() {
                                 <td style={{ padding: "12px", textAlign: "right", color: (Number(r.deductions) || 0) > 0 ? "#DC2626" : "#94A3B8", fontWeight: 700 }}>
                                   {(Number(r.deductions) || 0) > 0 ? `-₦${(Number(r.deductions) || 0).toLocaleString()}` : "₦0"}
                                 </td>
-                                <td style={{ padding: "12px", maxWidth: 200 }}>
+                                <td style={{ padding: "12px", maxWidth: 220 }}>
+                                  {Number(r.loanDeduction) > 0 && (
+                                    <div style={{ fontSize: 10.5, background: "#F5F3FF", color: "#6D28D9", border: "1px solid #DDD6FE", padding: "3px 7px", borderRadius: 6, display: "inline-block", fontWeight: 800, marginBottom: 4 }}>
+                                      🏦 {r.loanInstallmentLabel || `Loan Auto-Deduct (-₦${Number(r.loanDeduction).toLocaleString()})`}
+                                    </div>
+                                  )}
                                   {r.deductionReason ? (
                                     <span style={{ fontSize: 11.5, background: "#FEF2F2", color: "#991B1B", padding: "4px 8px", borderRadius: 6, display: "inline-block", fontWeight: 500, lineHeight: 1.3 }}>
                                       {r.deductionReason}
@@ -2392,6 +2855,561 @@ export default function StaffsPage() {
                   </tbody>
                 </table>
               )}
+            </div>
+          </div>
+        )}
+
+        {/* ── VIEW 5: STAFF LOAN REQUESTS ─────────────────────────────────── */}
+        {activeTab === "loans" && (
+          <div style={card}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 14, marginBottom: 18 }}>
+              <div>
+                <h3 style={{ margin: "0 0 4px", fontSize: 18, fontWeight: 800, color: "#0F172A", display: "flex", alignItems: "center", gap: 8 }}>
+                  <Banknote size={18} color="#7C3AED" /> Staff Loan Requests (Max 30% Salary · 10% × 3 Months)
+                </h3>
+                <p style={{ margin: 0, fontSize: 13, color: "#64748B" }}>
+                  Pre-verified by the automated eligibility engine. Approved loans automatically sync monthly 10% deductions to Payroll.
+                </p>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                <div style={{ display: "flex", background: "#F1F5F9", padding: 3, borderRadius: 10, gap: 2 }}>
+                  {(["pending", "approved", "disbursed", "repaid", "rejected", "all"] as const).map((st) => (
+                    <button
+                      key={st}
+                      onClick={() => setLoanFilter(st)}
+                      style={{
+                        border: "none",
+                        background: loanFilter === st ? "#FFFFFF" : "transparent",
+                        color: loanFilter === st ? "#0F172A" : "#64748B",
+                        fontWeight: loanFilter === st ? 700 : 500,
+                        padding: "6px 10px",
+                        borderRadius: 8,
+                        fontSize: 12,
+                        cursor: "pointer",
+                        textTransform: "capitalize",
+                      }}
+                    >
+                      {st === "pending" ? `Pending (${pendingLoansCount})` : st}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  type="text"
+                  placeholder="Search name, ID, phone..."
+                  value={loanSearch}
+                  onChange={(e) => setLoanSearch(e.target.value)}
+                  style={{ ...inp, width: 190, fontSize: 12, height: 34 }}
+                />
+                <button onClick={fetchLoans} style={{ ...smallBtn, background: "#F1F5F9", color: "#334155", display: "inline-flex", alignItems: "center", gap: 4 }}>
+                  <RefreshCw size={12} /> Refresh
+                </button>
+              </div>
+            </div>
+
+            {/* Public Staff Loan & Leave Portal Link Bar */}
+            <div style={{ background: "#F5F3FF", border: "1px solid #DDD6FE", borderRadius: 12, padding: "12px 16px", display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 18 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13, flexWrap: "wrap" }}>
+                <span style={{ background: "#7C3AED", color: "#fff", padding: "2px 8px", borderRadius: 6, fontSize: 11, fontWeight: 800 }}>STAFF REQUEST PORTAL</span>
+                <code style={{ background: "#EDE9FE", padding: "3px 8px", borderRadius: 6, color: "#5B21B6", fontSize: 12, fontWeight: 700 }}>
+                  https://360live-three.vercel.app/staff-requests
+                </code>
+              </div>
+              <div style={{ display: "flex", gap: 8 }}>
+                <button
+                  onClick={() => {
+                    navigator.clipboard.writeText("https://360live-three.vercel.app/staff-requests");
+                    setSuccessMsg("Staff Loan & Leave Portal link copied!");
+                  }}
+                  style={{ ...smallBtn, background: "#7C3AED", color: "#fff", display: "inline-flex", alignItems: "center", gap: 4 }}
+                >
+                  <FileText size={12} /> Copy Portal Link
+                </button>
+                <a
+                  href="https://360live-three.vercel.app/staff-requests"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ ...smallBtn, background: "#4C1D95", color: "#fff", textDecoration: "none", display: "inline-flex", alignItems: "center", gap: 4 }}
+                >
+                  <ExternalLink size={12} /> Open Portal
+                </a>
+              </div>
+            </div>
+
+            <div className="staff-table-wrap">
+              {loadingLoans ? (
+                <div style={{ textAlign: "center", padding: 48 }}><Spinner size={24} color="#7C3AED" /></div>
+              ) : loans.length === 0 ? (
+                <div style={{ textAlign: "center", padding: 48, color: "#94A3B8" }}>No loan requests found for this filter.</div>
+              ) : (
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+                  <thead>
+                    <tr style={{ background: "#F8FAFC", borderBottom: "2px solid #E2E8F0", textAlign: "left", color: "#475569", fontSize: 11.5, textTransform: "uppercase" }}>
+                      <th style={{ padding: "12px 14px" }}>Staff Member</th>
+                      <th style={{ padding: "12px 14px" }}>Requested / Limit</th>
+                      <th style={{ padding: "12px 14px" }}>3-Month Deduction</th>
+                      <th style={{ padding: "12px 14px" }}>Balance</th>
+                      <th style={{ padding: "12px 14px" }}>Status</th>
+                      <th style={{ padding: "12px 14px", textAlign: "right" }}>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {loans.map((loan) => {
+                      const pct = loan.basicSalary > 0 ? Math.round((loan.amountRequested / loan.basicSalary) * 100) : 0;
+                      const stBg = loan.status === "repaid" ? "#DCFCE7" : loan.status === "disbursed" ? "#DBEAFE" : loan.status === "approved" ? "#E0E7FF" : loan.status === "rejected" ? "#FEE2E2" : "#FEF3C7";
+                      const stColor = loan.status === "repaid" ? "#15803D" : loan.status === "disbursed" ? "#1D4ED8" : loan.status === "approved" ? "#4338CA" : loan.status === "rejected" ? "#B91C1C" : "#B45309";
+                      return (
+                        <tr key={loan._id} style={{ borderBottom: "1px solid #F1F5F9" }}>
+                          <td style={{ padding: "12px 14px" }}>
+                            <div style={{ fontWeight: 700, color: "#0F172A" }}>{loan.name}</div>
+                            <div style={{ fontSize: 11.5, color: "#64748B" }}>{loan.employeeId} · {loan.department}</div>
+                            {loan.phone && <div style={{ fontSize: 11.5, color: "#0284C7", fontWeight: 600 }}>📞 {loan.phone}</div>}
+                          </td>
+                          <td style={{ padding: "12px 14px" }}>
+                            <div style={{ fontWeight: 800, color: "#0F172A" }}>₦{Number(loan.amountRequested).toLocaleString()}</div>
+                            <div style={{ fontSize: 11, color: "#64748B" }}>
+                              {pct}% of ₦{Number(loan.basicSalary).toLocaleString()} (Max: ₦{Number(loan.maxEligibleAmount).toLocaleString()})
+                            </div>
+                          </td>
+                          <td style={{ padding: "12px 14px" }}>
+                            <div style={{ fontWeight: 700, color: "#7C3AED" }}>₦{Number(loan.monthlyDeduction).toLocaleString()} / mo</div>
+                            <div style={{ fontSize: 11, color: "#64748B" }}>3 months · Start: {loan.startDeductionMonth || "Next"}</div>
+                          </td>
+                          <td style={{ padding: "12px 14px", fontWeight: 700, color: loan.remainingBalance > 0 ? "#B91C1C" : "#15803D" }}>
+                            ₦{Number(loan.remainingBalance || 0).toLocaleString()}
+                          </td>
+                          <td style={{ padding: "12px 14px" }}>
+                            <span style={{ background: stBg, color: stColor, padding: "4px 10px", borderRadius: 999, fontSize: 11.5, fontWeight: 700, textTransform: "capitalize" }}>
+                              {loan.status}
+                            </span>
+                          </td>
+                          <td style={{ padding: "12px 14px", textAlign: "right" }}>
+                            <div style={{ display: "inline-flex", gap: 6 }}>
+                              <button
+                                onClick={() => {
+                                  setReviewingLoan(loan);
+                                  setLoanApproveAmount(loan.approvedAmount || loan.amountRequested);
+                                  setLoanStartMonth(loan.startDeductionMonth || `${selectedYear}-${selectedMonth}`);
+                                  setShowLoanRejectInput(false);
+                                  setLoanRejectReason("");
+                                }}
+                                style={{ ...smallBtn, background: "#1E293B", color: "#fff", display: "inline-flex", alignItems: "center", gap: 4 }}
+                              >
+                                <Eye size={12} /> Review
+                              </button>
+                              <button
+                                onClick={() => handleDeleteLoan(loan._id)}
+                                style={{ ...smallBtn, background: "#FEE2E2", color: "#DC2626", display: "inline-flex", alignItems: "center" }}
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ── VIEW 6: STAFF LEAVE & EMERGENCY LEAVE REQUESTS ──────────────── */}
+        {activeTab === "leaves" && (
+          <div style={card}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 14, marginBottom: 18 }}>
+              <div>
+                <h3 style={{ margin: "0 0 4px", fontSize: 18, fontWeight: 800, color: "#0F172A", display: "flex", alignItems: "center", gap: 8 }}>
+                  <CalendarOff size={18} color="#EA580C" /> Staff Leave &amp; Emergency Leave Requests (Max 3 Days)
+                </h3>
+                <p style={{ margin: 0, fontSize: 13, color: "#64748B" }}>
+                  Review standard leaves and emergency leaves with live camera proof. Approving automatically syncs &quot;On Leave&quot; dates to Attendance.
+                </p>
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                <div style={{ display: "flex", background: "#F1F5F9", padding: 3, borderRadius: 10, gap: 2 }}>
+                  {(["pending", "all", "approved", "rejected"] as const).map((st) => (
+                    <button
+                      key={st}
+                      onClick={() => setLeaveFilter(st)}
+                      style={{
+                        border: "none",
+                        background: leaveFilter === st ? "#FFFFFF" : "transparent",
+                        color: leaveFilter === st ? "#0F172A" : "#64748B",
+                        fontWeight: leaveFilter === st ? 700 : 500,
+                        padding: "6px 10px",
+                        borderRadius: 8,
+                        fontSize: 12,
+                        cursor: "pointer",
+                        textTransform: "capitalize",
+                      }}
+                    >
+                      {st === "pending" ? `Pending (${pendingLeavesCount})` : st}
+                    </button>
+                  ))}
+                </div>
+                <select
+                  value={leaveCategoryFilter}
+                  onChange={(e) => setLeaveCategoryFilter(e.target.value as any)}
+                  style={{ ...inp, width: 150, fontSize: 12, height: 34, padding: "4px 8px" }}
+                >
+                  <option value="all">All Types</option>
+                  <option value="standard">Standard Leave</option>
+                  <option value="emergency">Emergency Leave</option>
+                </select>
+                <input
+                  type="text"
+                  placeholder="Search staff, reason..."
+                  value={leaveSearch}
+                  onChange={(e) => setLeaveSearch(e.target.value)}
+                  style={{ ...inp, width: 180, fontSize: 12, height: 34 }}
+                />
+                <button onClick={fetchLeaves} style={{ ...smallBtn, background: "#F1F5F9", color: "#334155", display: "inline-flex", alignItems: "center", gap: 4 }}>
+                  <RefreshCw size={12} /> Refresh
+                </button>
+              </div>
+            </div>
+
+            <div className="staff-table-wrap">
+              {loadingLeaves ? (
+                <div style={{ textAlign: "center", padding: 48 }}><Spinner size={24} color="#EA580C" /></div>
+              ) : leaves.length === 0 ? (
+                <div style={{ textAlign: "center", padding: 48, color: "#94A3B8" }}>No leave requests found for this filter.</div>
+              ) : (
+                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}>
+                  <thead>
+                    <tr style={{ background: "#F8FAFC", borderBottom: "2px solid #E2E8F0", textAlign: "left", color: "#475569", fontSize: 11.5, textTransform: "uppercase" }}>
+                      <th style={{ padding: "12px 14px" }}>Staff Member</th>
+                      <th style={{ padding: "12px 14px" }}>Category</th>
+                      <th style={{ padding: "12px 14px" }}>Dates &amp; Days</th>
+                      <th style={{ padding: "12px 14px" }}>Live Evidence</th>
+                      <th style={{ padding: "12px 14px" }}>Status</th>
+                      <th style={{ padding: "12px 14px", textAlign: "right" }}>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {leaves.map((lv) => {
+                      const isEmerg = lv.leaveCategory === "emergency";
+                      const stBg = lv.status === "approved" ? "#DCFCE7" : lv.status === "rejected" ? "#FEE2E2" : "#FEF3C7";
+                      const stColor = lv.status === "approved" ? "#15803D" : lv.status === "rejected" ? "#B91C1C" : "#B45309";
+                      return (
+                        <tr key={lv._id} style={{ borderBottom: "1px solid #F1F5F9" }}>
+                          <td style={{ padding: "12px 14px" }}>
+                            <div style={{ fontWeight: 700, color: "#0F172A" }}>{lv.name}</div>
+                            <div style={{ fontSize: 11.5, color: "#64748B" }}>{lv.employeeId} · {lv.department}</div>
+                            {lv.phone && <div style={{ fontSize: 11.5, color: "#0284C7", fontWeight: 600 }}>📞 {lv.phone}</div>}
+                          </td>
+                          <td style={{ padding: "12px 14px" }}>
+                            <span style={{
+                              background: isEmerg ? "#FEE2E2" : "#EFF6FF",
+                              color: isEmerg ? "#DC2626" : "#1D4ED8",
+                              padding: "4px 10px",
+                              borderRadius: 999,
+                              fontSize: 11,
+                              fontWeight: 800,
+                              textTransform: "uppercase",
+                            }}>
+                              {isEmerg ? "🚨 Emergency" : "Standard Leave"}
+                            </span>
+                          </td>
+                          <td style={{ padding: "12px 14px" }}>
+                            <div style={{ fontWeight: 700, color: "#0F172A" }}>{lv.startDate} → {lv.endDate}</div>
+                            <div style={{ fontSize: 11.5, color: "#64748B" }}>{lv.totalDays} day(s)</div>
+                          </td>
+                          <td style={{ padding: "12px 14px" }}>
+                            {lv.liveEvidence && lv.liveEvidence.length > 0 ? (
+                              <span style={{ background: "#ECFDF5", color: "#047857", border: "1px solid #A7F3D0", padding: "3px 9px", borderRadius: 999, fontSize: 11.5, fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 4 }}>
+                                <Camera size={12} /> {lv.liveEvidence.length} Live Proof
+                              </span>
+                            ) : (
+                              <span style={{ color: "#94A3B8", fontSize: 12 }}>None</span>
+                            )}
+                          </td>
+                          <td style={{ padding: "12px 14px" }}>
+                            <span style={{ background: stBg, color: stColor, padding: "4px 10px", borderRadius: 999, fontSize: 11.5, fontWeight: 700, textTransform: "capitalize" }}>
+                              {lv.status}
+                            </span>
+                          </td>
+                          <td style={{ padding: "12px 14px", textAlign: "right" }}>
+                            <div style={{ display: "inline-flex", gap: 6 }}>
+                              <button
+                                onClick={() => {
+                                  setReviewingLeave(lv);
+                                  setShowLeaveRejectInput(false);
+                                  setLeaveRejectReason("");
+                                }}
+                                style={{ ...smallBtn, background: "#1E293B", color: "#fff", display: "inline-flex", alignItems: "center", gap: 4 }}
+                              >
+                                <Eye size={12} /> Review &amp; Proof
+                              </button>
+                              <button
+                                onClick={() => handleDeleteLeave(lv._id)}
+                                style={{ ...smallBtn, background: "#FEE2E2", color: "#DC2626", display: "inline-flex", alignItems: "center" }}
+                              >
+                                <Trash2 size={12} />
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* ── MODAL: REVIEW STAFF LOAN REQUEST ────────────────────────────── */}
+        {reviewingLoan && (
+          <div style={overlayStyle}>
+            <div style={{ ...modalStyle, maxWidth: 680, maxHeight: "90vh", overflowY: "auto" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", borderBottom: "1px solid #E2E8F0", paddingBottom: 14, marginBottom: 18 }}>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: "#0F172A" }}>Review Staff Loan Request</h3>
+                  <p style={{ margin: "3px 0 0", fontSize: 12.5, color: "#64748B" }}>
+                    {reviewingLoan.name} ({reviewingLoan.employeeId}) · {reviewingLoan.department} · 📞 {reviewingLoan.phone || "N/A"}
+                  </p>
+                </div>
+                <button onClick={() => setReviewingLoan(null)} style={{ background: "none", border: "none", cursor: "pointer", color: "#64748B" }}><X size={20} /></button>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 16 }}>
+                <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 10, padding: 14 }}>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: "#64748B", textTransform: "uppercase" }}>Loan Terms &amp; Salary Check</div>
+                  <div style={{ fontSize: 13, marginTop: 8, display: "grid", gap: 5 }}>
+                    <div>Monthly Salary: <strong>₦{Number(reviewingLoan.basicSalary).toLocaleString()}</strong></div>
+                    <div>Max Limit (30%): <strong style={{ color: "#15803D" }}>₦{Number(reviewingLoan.maxEligibleAmount).toLocaleString()}</strong></div>
+                    <div>Amount Requested: <strong style={{ color: "#7C3AED", fontSize: 15 }}>₦{Number(reviewingLoan.amountRequested).toLocaleString()}</strong></div>
+                    <div>Repayment: <strong>10%/mo × 3 Months (₦{Math.round((loanApproveAmount || reviewingLoan.amountRequested) / 3).toLocaleString()}/mo)</strong></div>
+                  </div>
+                </div>
+                <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 10, padding: 14 }}>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: "#64748B", textTransform: "uppercase" }}>Disbursement Bank &amp; Guarantor</div>
+                  <div style={{ fontSize: 13, marginTop: 8, display: "grid", gap: 5 }}>
+                    <div>Bank: <strong>{reviewingLoan.bankName || "—"}</strong></div>
+                    <div>Acct No: <strong style={{ fontFamily: "monospace" }}>{reviewingLoan.accountNumber || "—"}</strong></div>
+                    <div>Acct Name: <strong>{reviewingLoan.accountName || reviewingLoan.name}</strong></div>
+                    {reviewingLoan.guarantorName && (
+                      <div>Guarantor: <strong>{reviewingLoan.guarantorName}</strong> ({reviewingLoan.guarantorPhone || "—"})</div>
+                    )}
+                  </div>
+                </div>
+              </div>
+
+              <div style={{ background: "#FFFBEB", border: "1px solid #FDE68A", borderRadius: 10, padding: 12, marginBottom: 16, fontSize: 13 }}>
+                <strong style={{ color: "#92400E" }}>Purpose / Reason:</strong>
+                <div style={{ marginTop: 4, color: "#1E293B" }}>{reviewingLoan.purpose}</div>
+              </div>
+
+              {reviewingLoan.status === "pending" && (
+                <div style={{ background: "#F5F3FF", border: "1px solid #DDD6FE", borderRadius: 10, padding: 14, marginBottom: 16, display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+                  <label style={lbl}>
+                    Approved Loan Amount (Max ₦{Number(reviewingLoan.maxEligibleAmount).toLocaleString()})
+                    <input
+                      type="number"
+                      min={1}
+                      max={reviewingLoan.maxEligibleAmount}
+                      value={loanApproveAmount}
+                      onChange={(e) => setLoanApproveAmount(Math.min(reviewingLoan.maxEligibleAmount, Number(e.target.value)))}
+                      style={inp}
+                    />
+                  </label>
+                  <label style={lbl}>
+                    Start Payroll Deduction Month (YYYY-MM)
+                    <input
+                      type="month"
+                      value={loanStartMonth}
+                      onChange={(e) => setLoanStartMonth(e.target.value)}
+                      style={inp}
+                    />
+                  </label>
+                </div>
+              )}
+
+              {reviewingLoan.repaymentSchedule && reviewingLoan.repaymentSchedule.length > 0 && (
+                <div style={{ marginBottom: 16 }}>
+                  <div style={{ fontSize: 12, fontWeight: 800, color: "#475569", marginBottom: 8 }}>3-Month Payroll Deduction Schedule</div>
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+                    {reviewingLoan.repaymentSchedule.map((item) => (
+                      <div key={item.month} style={{ background: item.status === "deducted" ? "#DCFCE7" : "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 8, padding: 10, fontSize: 12 }}>
+                        <div style={{ fontWeight: 800 }}>Month {item.installmentNumber}: {item.month}</div>
+                        <div style={{ color: "#7C3AED", fontWeight: 800 }}>₦{Number(item.amount).toLocaleString()}</div>
+                        <div style={{ fontSize: 11, color: item.status === "deducted" ? "#15803D" : "#64748B", textTransform: "capitalize" }}>{item.status}</div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {showLoanRejectInput && (
+                <div style={{ background: "#FEF2F2", border: "1px solid #FECACA", borderRadius: 10, padding: 12, marginBottom: 16 }}>
+                  <textarea
+                    rows={2}
+                    value={loanRejectReason}
+                    onChange={(e) => setLoanRejectReason(e.target.value)}
+                    placeholder="Reason for rejecting loan..."
+                    style={{ ...inp, width: "100%" }}
+                  />
+                  <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 8 }}>
+                    <button onClick={() => setShowLoanRejectInput(false)} style={smallBtn}>Cancel</button>
+                    <LoaderButton loading={loanActionLoading} onClick={() => handleRejectLoan(reviewingLoan._id)} style={{ ...smallBtn, background: "#DC2626", color: "#fff" }}>
+                      Confirm Rejection
+                    </LoaderButton>
+                  </div>
+                </div>
+              )}
+
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, borderTop: "1px solid #E2E8F0", paddingTop: 14 }}>
+                <div style={{ display: "flex", gap: 8 }}>
+                  {reviewingLoan.status === "pending" && !showLoanRejectInput && (
+                    <button onClick={() => setShowLoanRejectInput(true)} style={{ ...btn, background: "#FEE2E2", color: "#DC2626", fontSize: 13, padding: "8px 14px" }}>
+                      Reject
+                    </button>
+                  )}
+                  {reviewingLoan.status === "approved" && (
+                    <LoaderButton loading={loanActionLoading} onClick={() => handleUpdateLoanStatus(reviewingLoan._id, "disbursed")} style={{ ...btn, background: "#2563EB", fontSize: 13, padding: "8px 14px" }}>
+                      Mark Disbursed
+                    </LoaderButton>
+                  )}
+                  {(reviewingLoan.status === "approved" || reviewingLoan.status === "disbursed") && (
+                    <LoaderButton loading={loanActionLoading} onClick={() => handleUpdateLoanStatus(reviewingLoan._id, "repaid")} style={{ ...btn, background: "#059669", fontSize: 13, padding: "8px 14px" }}>
+                      Mark Fully Repaid
+                    </LoaderButton>
+                  )}
+                </div>
+                <div style={{ display: "flex", gap: 8 }}>
+                  <button onClick={() => setReviewingLoan(null)} style={{ ...btn, background: "#F1F5F9", color: "#475569", fontSize: 13, padding: "8px 14px" }}>Close</button>
+                  {reviewingLoan.status === "pending" && (
+                    <LoaderButton loading={loanActionLoading} onClick={() => handleApproveLoan(reviewingLoan, true)} style={{ ...btn, background: "#15803D", fontSize: 13, padding: "8px 18px" }}>
+                      <CheckCircle2 size={14} /> Approve &amp; Auto-Deduct in Salary
+                    </LoaderButton>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ── MODAL: REVIEW STAFF LEAVE & LIVE EVIDENCE ───────────────────── */}
+        {reviewingLeave && (
+          <div style={overlayStyle}>
+            <div style={{ ...modalStyle, maxWidth: 740, maxHeight: "90vh", overflowY: "auto" }}>
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", borderBottom: "1px solid #E2E8F0", paddingBottom: 14, marginBottom: 18 }}>
+                <div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <h3 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: "#0F172A" }}>
+                      Review {reviewingLeave.leaveCategory === "emergency" ? "🚨 Emergency Leave" : "Standard Leave"} Request
+                    </h3>
+                  </div>
+                  <p style={{ margin: "3px 0 0", fontSize: 12.5, color: "#64748B" }}>
+                    {reviewingLeave.name} ({reviewingLeave.employeeId}) · {reviewingLeave.department} · 📞 {reviewingLeave.phone || "N/A"}
+                  </p>
+                </div>
+                <button onClick={() => setReviewingLeave(null)} style={{ background: "none", border: "none", cursor: "pointer", color: "#64748B" }}><X size={20} /></button>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 16 }}>
+                <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 10, padding: 14, fontSize: 13 }}>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: "#64748B", textTransform: "uppercase", marginBottom: 6 }}>Leave Schedule</div>
+                  <div>Dates: <strong>{reviewingLeave.startDate} → {reviewingLeave.endDate}</strong></div>
+                  <div>Duration: <strong>{reviewingLeave.totalDays} Day(s)</strong> (Max 3 days)</div>
+                  <div>Attendance Synced: <strong>{reviewingLeave.attendanceSynced ? "Yes" : "Pending approval"}</strong></div>
+                </div>
+                <div style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 10, padding: 14, fontSize: 13 }}>
+                  <div style={{ fontSize: 11, fontWeight: 800, color: "#64748B", textTransform: "uppercase", marginBottom: 6 }}>Contacts &amp; Handover</div>
+                  <div>Staff Phone: <strong>{reviewingLeave.phone || "—"}</strong></div>
+                  <div>Emergency Phone: <strong>{reviewingLeave.emergencyPhone || "—"}</strong></div>
+                  <div>Relief Staff: <strong>{reviewingLeave.reliefStaffName || "—"}</strong> {reviewingLeave.reliefStaffPhone ? `(${reviewingLeave.reliefStaffPhone})` : ""}</div>
+                </div>
+              </div>
+
+              <div style={{ background: "#FFF7ED", border: "1px solid #FED7AA", borderRadius: 10, padding: 14, marginBottom: 18, fontSize: 13.5 }}>
+                <strong style={{ color: "#9A3412" }}>Reason for Leave:</strong>
+                <div style={{ marginTop: 4, color: "#0F172A", lineHeight: 1.5 }}>{reviewingLeave.reason}</div>
+              </div>
+
+              {/* Live Evidence Viewer */}
+              <div style={{ marginBottom: 18 }}>
+                <div style={{ fontSize: 13, fontWeight: 800, color: "#0F172A", marginBottom: 10, display: "flex", alignItems: "center", gap: 6 }}>
+                  <Camera size={16} color="#EA580C" /> Live Evidence ({reviewingLeave.liveEvidence?.length || 0})
+                </div>
+                {reviewingLeave.liveEvidence && reviewingLeave.liveEvidence.length > 0 ? (
+                  <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12 }}>
+                    {reviewingLeave.liveEvidence.map((ev, idx) => (
+                      <div key={idx} style={{ background: "#F8FAFC", border: "1px solid #E2E8F0", borderRadius: 12, overflow: "hidden" }}>
+                        {ev.mediaType === "video" ? (
+                          <video src={ev.url} controls style={{ width: "100%", maxHeight: 220, background: "#000", display: "block" }} />
+                        ) : (
+                          <a href={ev.url} target="_blank" rel="noopener noreferrer">
+                            <img src={ev.url} alt={`Live Evidence ${idx + 1}`} style={{ width: "100%", height: 190, objectFit: "cover", display: "block" }} />
+                          </a>
+                        )}
+                        <div style={{ padding: 10, fontSize: 11.5 }}>
+                          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 4 }}>
+                            <span style={{ background: ev.capturedLive ? "#DCFCE7" : "#FEF3C7", color: ev.capturedLive ? "#15803D" : "#B45309", padding: "2px 7px", borderRadius: 999, fontWeight: 800, fontSize: 10 }}>
+                              {ev.capturedLive ? "● LIVE CAPTURED" : "UPLOADED"}
+                            </span>
+                            <span style={{ color: "#64748B", fontSize: 10.5 }}>
+                              {ev.capturedAt ? new Date(ev.capturedAt).toLocaleString() : ""}
+                            </span>
+                          </div>
+                          {typeof ev.latitude === "number" && typeof ev.longitude === "number" && (
+                            <a
+                              href={`https://maps.google.com/?q=${ev.latitude},${ev.longitude}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{ color: "#2563EB", fontWeight: 700, display: "inline-flex", alignItems: "center", gap: 4, textDecoration: "none", marginTop: 2 }}
+                            >
+                              <MapPin size={11} /> View GPS Location ({ev.latitude.toFixed(4)}, {ev.longitude.toFixed(4)})
+                            </a>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <div style={{ padding: 14, borderRadius: 10, background: "#F8FAFC", color: "#94A3B8", fontSize: 12.5, textAlign: "center" }}>
+                    No live camera proof attached (optional for Standard Leave).
+                  </div>
+                )}
+              </div>
+
+              {showLeaveRejectInput && (
+                <div style={{ background: "#FEF2F2", border: "1px solid #FECACA", borderRadius: 10, padding: 12, marginBottom: 16 }}>
+                  <textarea
+                    rows={2}
+                    value={leaveRejectReason}
+                    onChange={(e) => setLeaveRejectReason(e.target.value)}
+                    placeholder="Reason for rejecting leave..."
+                    style={{ ...inp, width: "100%" }}
+                  />
+                  <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 8 }}>
+                    <button onClick={() => setShowLeaveRejectInput(false)} style={smallBtn}>Cancel</button>
+                    <LoaderButton loading={leaveActionLoading} onClick={() => handleRejectLeave(reviewingLeave._id)} style={{ ...smallBtn, background: "#DC2626", color: "#fff" }}>
+                      Confirm Rejection
+                    </LoaderButton>
+                  </div>
+                </div>
+              )}
+
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", borderTop: "1px solid #E2E8F0", paddingTop: 14 }}>
+                <div>
+                  {reviewingLeave.status === "pending" && !showLeaveRejectInput && (
+                    <button onClick={() => setShowLeaveRejectInput(true)} style={{ ...btn, background: "#FEE2E2", color: "#DC2626", fontSize: 13, padding: "8px 16px" }}>
+                      Reject Leave
+                    </button>
+                  )}
+                </div>
+                <div style={{ display: "flex", gap: 10 }}>
+                  <button onClick={() => setReviewingLeave(null)} style={{ ...btn, background: "#F1F5F9", color: "#475569", fontSize: 13, padding: "8px 16px" }}>Close</button>
+                  {reviewingLeave.status === "pending" && (
+                    <LoaderButton loading={leaveActionLoading} onClick={() => handleApproveLeave(reviewingLeave._id)} style={{ ...btn, background: "#15803D", fontSize: 13, padding: "8px 18px" }}>
+                      <CheckCircle2 size={14} /> Approve &amp; Sync Attendance
+                    </LoaderButton>
+                  )}
+                </div>
+              </div>
             </div>
           </div>
         )}

@@ -1,13 +1,34 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
-import { getClients, ID, Query, type Models } from "../../lib/appwrite";
+import { getClients, Query, type Models } from "../../lib/appwrite";
 import { API_BASE_URL, apiRequest } from "../../lib/api";
 import { io } from "socket.io-client";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { drawLetterhead, stampDocumentFooter } from "../../lib/pdfLetterhead";
-import { FileDown, QrCode, ScanLine, X, CheckCircle2, AlertCircle, RefreshCw, Clock } from "lucide-react";
+import {
+  FileDown,
+  ScanLine,
+  X,
+  CheckCircle2,
+  AlertCircle,
+  RefreshCw,
+  Clock,
+  LogOut as LogOutIcon,
+  Edit3,
+  Phone,
+  ShieldCheck,
+  MessageCircle,
+} from "lucide-react";
+
+type AttendanceActor = {
+  userId?: string;
+  name?: string;
+  email?: string;
+  phone?: string;
+  role?: string;
+};
 
 type Attendance = {
   $id: string;
@@ -17,6 +38,11 @@ type Attendance = {
   status: "present" | "absent" | "late" | "leave" | string;
   checkInTime?: string;
   checkOutTime?: string;
+  checkInAt?: string;
+  checkOutAt?: string;
+  checkedInBy?: AttendanceActor;
+  checkedOutBy?: AttendanceActor;
+  scanMethod?: string;
   notes?: string;
   location?: string;
 };
@@ -27,29 +53,78 @@ type StaffMember = {
   name: string;
   employeeId?: string;
   department?: string;
+  phone?: string;
+  active?: boolean;
 };
 
 const ATTENDANCE_COLLECTION = "STAFF_ATTENDANCE";
-const STAFF_COLLECTION = "STAFF_MEMBERS";
+
+const LAGOS_TZ = "Africa/Lagos";
+
+const toHtmlTimeValue = (timeStr?: string, isoDate?: string): string => {
+  if (isoDate) {
+    const d = new Date(isoDate);
+    if (!isNaN(d.getTime())) {
+      const parts = new Intl.DateTimeFormat("en-GB", {
+        timeZone: LAGOS_TZ,
+        hour: "2-digit",
+        minute: "2-digit",
+        second: "2-digit",
+        hour12: false,
+      }).format(d);
+      return parts;
+    }
+  }
+  if (!timeStr) return "";
+  const m = timeStr.match(/(\d{1,2}):(\d{2})(?::(\d{2}))?\s*(AM|PM)?/i);
+  if (!m) return "";
+  let h = parseInt(m[1], 10);
+  const min = m[2];
+  const sec = m[3] || "00";
+  const mer = (m[4] || "").toUpperCase();
+  if (mer === "PM" && h < 12) h += 12;
+  if (mer === "AM" && h === 12) h = 0;
+  return `${String(h).padStart(2, "0")}:${min}:${sec}`;
+};
 
 export default function AttendancePage() {
   const [records, setRecords] = useState<Attendance[]>([]);
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [loading, setLoading] = useState(false);
   const [exportingPdf, setExportingPdf] = useState(false);
+  const [checkingOutId, setCheckingOutId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [startDate, setStartDate] = useState(
-    new Date().toISOString().split("T")[0],
+    new Date().toLocaleDateString("en-CA", { timeZone: LAGOS_TZ }),
   );
   const [endDate, setEndDate] = useState(
-    new Date().toISOString().split("T")[0],
+    new Date().toLocaleDateString("en-CA", { timeZone: LAGOS_TZ }),
   );
   const [showMarkForm, setShowMarkForm] = useState(false);
-  const [markForm, setMarkForm] = useState<Partial<Attendance>>({
+  const [markForm, setMarkForm] = useState<{
+    staffId: string;
+    status: string;
+    date: string;
+    checkInTime: string;
+    checkOutTime: string;
+    notes: string;
+  }>({
+    staffId: "",
     status: "present",
-    date: new Date().toISOString().split("T")[0],
+    date: new Date().toLocaleDateString("en-CA", { timeZone: LAGOS_TZ }),
+    checkInTime: "",
+    checkOutTime: "",
+    notes: "",
   });
+
+  // Edit exact times modal
+  const [editingRecord, setEditingRecord] = useState<Attendance | null>(null);
+  const [editStatus, setEditStatus] = useState("present");
+  const [editCheckIn, setEditCheckIn] = useState("");
+  const [editCheckOut, setEditCheckOut] = useState("");
+  const [editNotes, setEditNotes] = useState("");
+  const [savingEdit, setSavingEdit] = useState(false);
 
   // Desk Scanner State
   const [showScannerModal, setShowScannerModal] = useState(false);
@@ -71,6 +146,20 @@ export default function AttendancePage() {
     }
   }, []);
 
+  useEffect(() => {
+    if (successMsg) {
+      const t = setTimeout(() => setSuccessMsg(null), 4000);
+      return () => clearTimeout(t);
+    }
+  }, [successMsg]);
+
+  useEffect(() => {
+    if (error) {
+      const t = setTimeout(() => setError(null), 6000);
+      return () => clearTimeout(t);
+    }
+  }, [error]);
+
   const fetchData = async () => {
     if (!clientBundle) return;
     setLoading(true);
@@ -88,15 +177,22 @@ export default function AttendancePage() {
             Query.orderDesc("$createdAt"),
           ],
         ),
-        databases.listDocuments<StaffMember & Models.Document>(
-          databaseId,
-          COLLECTIONS[STAFF_COLLECTION],
-          [Query.limit(100)],
-        ),
+        apiRequest("/api/staff?all=true"),
       ]);
 
       setRecords(attendanceRes.documents);
-      setStaff(staffRes.documents);
+      const rawStaff = Array.isArray(staffRes)
+        ? staffRes
+        : Array.isArray(staffRes?.documents)
+          ? staffRes.documents
+          : [];
+      setStaff(
+        rawStaff.map((s: any) => ({
+          ...s,
+          $id: s._id || s.$id,
+          _id: s._id || s.$id,
+        })),
+      );
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -126,32 +222,82 @@ export default function AttendancePage() {
     };
   }, [clientBundle, startDate, endDate]);
 
-  // Safe time formatter handling ISO dates, "09:30 AM", or undefined
-  const formatTimeSafe = (timeStr?: string) => {
+  // Exact WAT time formatter with seconds
+  const formatExactTime = (timeStr?: string, isoDate?: string) => {
+    if (isoDate) {
+      const d = new Date(isoDate);
+      if (!isNaN(d.getTime())) {
+        return d.toLocaleTimeString("en-US", {
+          timeZone: LAGOS_TZ,
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hour12: true,
+        });
+      }
+    }
     if (!timeStr) return "—";
-    if (/AM|PM|\d{1,2}:\d{2}/i.test(timeStr) && !timeStr.includes("T")) {
-      return timeStr;
-    }
-    try {
+    if (timeStr.includes("T")) {
       const d = new Date(timeStr);
-      if (isNaN(d.getTime())) return timeStr;
-      return d.toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit", hour12: true });
-    } catch (_) {
-      return timeStr;
+      if (!isNaN(d.getTime())) {
+        return d.toLocaleTimeString("en-US", {
+          timeZone: LAGOS_TZ,
+          hour: "2-digit",
+          minute: "2-digit",
+          second: "2-digit",
+          hour12: true,
+        });
+      }
     }
+    return timeStr;
   };
 
-  // Safe staff name resolver handling populated objects, string IDs, or employee IDs
-  const getStaffName = (staffObj: any) => {
-    if (!staffObj) return "Unknown Staff";
-    if (typeof staffObj === "object") {
-      if (staffObj.name) return staffObj.name;
-      const id = staffObj._id || staffObj.$id;
-      const found = staff.find((s) => s.$id === id || s._id === id || (staffObj.employeeId && s.employeeId === staffObj.employeeId));
-      if (found) return found.name;
+  const computeDuration = (r: Attendance): string => {
+    if (r.checkInAt && r.checkOutAt) {
+      const diffMs = new Date(r.checkOutAt).getTime() - new Date(r.checkInAt).getTime();
+      if (diffMs > 0) {
+        const totalMins = Math.floor(diffMs / 60000);
+        const hrs = Math.floor(totalMins / 60);
+        const mins = totalMins % 60;
+        const secs = Math.floor((diffMs % 60000) / 1000);
+        return hrs > 0 ? `${hrs}h ${mins}m` : `${mins}m ${secs}s`;
+      }
     }
-    const found = staff.find((s) => s.$id === staffObj || s._id === staffObj || s.employeeId === staffObj);
-    return found?.name || "Unknown Staff";
+    return "—";
+  };
+
+  const getStaffObj = (staffRef: any): StaffMember | null => {
+    if (!staffRef) return null;
+    if (typeof staffRef === "object") {
+      const id = staffRef._id || staffRef.$id;
+      const fromList = staff.find((s) => s.$id === id || s._id === id);
+      return {
+        $id: id || "",
+        name: staffRef.name || fromList?.name || "Unknown Staff",
+        employeeId: staffRef.employeeId || fromList?.employeeId,
+        department: staffRef.department || fromList?.department,
+        phone: staffRef.phone || fromList?.phone,
+        active: staffRef.active ?? fromList?.active,
+      };
+    }
+    return staff.find((s) => s.$id === staffRef || s._id === staffRef || s.employeeId === staffRef) || null;
+  };
+
+  const getStaffName = (staffObj: any) => getStaffObj(staffObj)?.name || "Unknown Staff";
+
+  const getMethodLabel = (method?: string) => {
+    switch (method) {
+      case "whatsapp_bot":
+        return { text: "WhatsApp Bot", bg: "#DCFCE7", color: "#15803D" };
+      case "qr_scan":
+        return { text: "QR Scan", bg: "#DBEAFE", color: "#1D4ED8" };
+      case "desk_scanner":
+        return { text: "Desk Scanner", bg: "#FFEDD5", color: "#C2410C" };
+      case "leave_sync":
+        return { text: "Approved Leave", bg: "#EDE9FE", color: "#6D28D9" };
+      default:
+        return { text: "Manual", bg: "#F1F5F9", color: "#475569" };
+    }
   };
 
   const getStatusColor = (status: string) => {
@@ -172,21 +318,19 @@ export default function AttendancePage() {
   const generatePDF = async () => {
     setExportingPdf(true);
     try {
-      const doc = new jsPDF();
+      const doc = new jsPDF({ orientation: "landscape" });
       const startY = await drawLetterhead(doc, {
-        title: "Staff Attendance Audit & Report",
-        subtitle: `Reporting Period: ${startDate} to ${endDate} · 360 Degree Global Estate Ltd.`,
+        title: "Staff Attendance Exact Check-In & Check-Out Report",
+        subtitle: `Reporting Period: ${startDate} to ${endDate} (WAT · Exact Timestamps) · 360 Degree Global Estate Ltd.`,
         docRef: `360-ATT-${startDate.replace(/-/g, "")}`,
         badge: "ATTENDANCE",
       });
 
-      // Quick Attendance Counts (case-insensitive)
       const presentCount = records.filter((r) => (r.status || "").toLowerCase() === "present").length;
       const absentCount = records.filter((r) => (r.status || "").toLowerCase() === "absent").length;
       const lateCount = records.filter((r) => (r.status || "").toLowerCase() === "late").length;
       const leaveCount = records.filter((r) => (r.status || "").toLowerCase() === "leave").length;
 
-      // Summary Metric Cards
       const pageWidth = doc.internal.pageSize.getWidth();
       const cardY = startY;
       const cardHeight = 11;
@@ -224,43 +368,43 @@ export default function AttendancePage() {
 
       const tableColumn = [
         "#",
-        "Staff Name",
+        "Staff Name & Phone",
         "Date",
         "Status",
-        "Check In",
-        "Check Out",
-        "Notes / Location",
+        "Exact Check-In",
+        "Exact Check-Out",
+        "Duration",
+        "Recorded By / Method",
+        "Notes",
       ];
-      const tableRows = records.map((record, idx) => [
-        String(idx + 1),
-        getStaffName(record.staffId),
-        record.date,
-        (record.status || "present").toUpperCase(),
-        formatTimeSafe(record.checkInTime),
-        formatTimeSafe(record.checkOutTime),
-        record.notes || record.location || "—",
-      ]);
+      const tableRows = records.map((record, idx) => {
+        const sObj = getStaffObj(record.staffId);
+        const actorName = record.checkedInBy?.name || record.checkedOutBy?.name || "Admin";
+        const methodLbl = getMethodLabel(record.scanMethod).text;
+        return [
+          String(idx + 1),
+          `${sObj?.name || "Unknown"}${sObj?.phone ? `\n${sObj.phone}` : ""}`,
+          record.date,
+          (record.status || "present").toUpperCase(),
+          formatExactTime(record.checkInTime, record.checkInAt),
+          formatExactTime(record.checkOutTime, record.checkOutAt),
+          computeDuration(record),
+          `${actorName}\n(${methodLbl})`,
+          record.notes || record.location || "—",
+        ];
+      });
 
       autoTable(doc, {
         head: [tableColumn],
         body: tableRows,
         startY: cardY + cardHeight + 4,
         margin: { left: 14, right: 14 },
-        styles: { fontSize: 8, cellPadding: 2.5, valign: "middle" },
-        headStyles: { fillColor: [26, 54, 93], textColor: 255, fontStyle: "bold", fontSize: 8 },
+        styles: { fontSize: 7.5, cellPadding: 2.2, valign: "middle" },
+        headStyles: { fillColor: [26, 54, 93], textColor: 255, fontStyle: "bold", fontSize: 7.5 },
         alternateRowStyles: { fillColor: [248, 250, 252] },
-        columnStyles: {
-          0: { cellWidth: 10, halign: "center" },
-          1: { cellWidth: 42, fontStyle: "bold" },
-          2: { cellWidth: 26 },
-          3: { cellWidth: 24, fontStyle: "bold" },
-          4: { cellWidth: 24 },
-          5: { cellWidth: 24 },
-          6: { cellWidth: "auto" },
-        },
       });
 
-      stampDocumentFooter(doc, "Staff Attendance Audit Log");
+      stampDocumentFooter(doc, "Staff Attendance Exact Time Audit Log (WAT)");
       doc.save(`360_Attendance_Report_${startDate}_${endDate}.pdf`);
     } finally {
       setExportingPdf(false);
@@ -269,41 +413,33 @@ export default function AttendancePage() {
 
   const handleMarkAttendance = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!clientBundle || !markForm.staffId) return;
+    if (!markForm.staffId) return;
     setLoading(true);
+    setError(null);
     try {
-      const { databases, databaseId, COLLECTIONS } = clientBundle;
-
-      const existing = await databases.listDocuments(
-        databaseId,
-        COLLECTIONS[ATTENDANCE_COLLECTION],
-        [
-          Query.equal("staffId", markForm.staffId),
-          Query.equal("date", markForm.date!),
-        ],
-      );
-
-      if (existing.total > 0) {
-        await databases.updateDocument(
-          databaseId,
-          COLLECTIONS[ATTENDANCE_COLLECTION],
-          existing.documents[0].$id,
-          {
-            status: markForm.status,
-            notes: markForm.notes,
-          },
-        );
-      } else {
-        await databases.createDocument(
-          databaseId,
-          COLLECTIONS[ATTENDANCE_COLLECTION],
-          ID.unique(),
-          markForm,
-        );
-      }
+      await apiRequest("/api/staff/attendance", {
+        method: "POST",
+        body: JSON.stringify({
+          staffId: markForm.staffId,
+          status: markForm.status,
+          date: markForm.date,
+          checkInTime: markForm.checkInTime || undefined,
+          checkOutTime: markForm.checkOutTime || undefined,
+          notes: markForm.notes || undefined,
+          scanMethod: "manual",
+        }),
+      });
 
       setShowMarkForm(false);
-      setSuccessMsg("Attendance record saved!");
+      setMarkForm({
+        staffId: "",
+        status: "present",
+        date: new Date().toLocaleDateString("en-CA", { timeZone: LAGOS_TZ }),
+        checkInTime: "",
+        checkOutTime: "",
+        notes: "",
+      });
+      setSuccessMsg("Exact attendance record saved!");
       await fetchData();
     } catch (e: any) {
       setError(e.message);
@@ -312,14 +448,66 @@ export default function AttendancePage() {
     }
   };
 
-  // Desk Scanner: Attendant scans staff card to mark Check-In or Check-Out
+  const handleQuickCheckOut = async (record: Attendance) => {
+    const id = record.$id || record._id;
+    if (!id) return;
+    setCheckingOutId(id);
+    setError(null);
+    try {
+      await apiRequest(`/api/staff/attendance/${id}/checkout`, {
+        method: "PUT",
+        body: JSON.stringify({}),
+      });
+      setSuccessMsg(`Exact check-out recorded for ${getStaffName(record.staffId)}!`);
+      await fetchData();
+    } catch (e: any) {
+      setError(e.message || "Failed to record check-out");
+    } finally {
+      setCheckingOutId(null);
+    }
+  };
+
+  const openEditModal = (record: Attendance) => {
+    setEditingRecord(record);
+    setEditStatus((record.status || "present").toLowerCase());
+    setEditCheckIn(toHtmlTimeValue(record.checkInTime, record.checkInAt));
+    setEditCheckOut(toHtmlTimeValue(record.checkOutTime, record.checkOutAt));
+    setEditNotes(record.notes || "");
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingRecord) return;
+    const id = editingRecord.$id || editingRecord._id;
+    setSavingEdit(true);
+    setError(null);
+    try {
+      await apiRequest(`/api/staff/attendance/${id}`, {
+        method: "PUT",
+        body: JSON.stringify({
+          status: editStatus,
+          checkInTime: editCheckIn || "",
+          checkOutTime: editCheckOut || "",
+          notes: editNotes,
+        }),
+      });
+      setEditingRecord(null);
+      setSuccessMsg("Attendance times updated!");
+      await fetchData();
+    } catch (e: any) {
+      setError(e.message || "Failed to update attendance");
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  // Desk Scanner: Management scans staff card to mark Check-In or Check-Out
   const handleDeskScan = async (scannedRaw: string) => {
     if (!scannedRaw || !scannedRaw.trim()) return;
     setScanning(true);
     setLastScanResult(null);
 
     let staffId = scannedRaw.trim();
-    // Support URL parsing (e.g. https://360degreeglobal.org/attend/staff/65f123... or /verify/staff/65f...)
     if (staffId.includes("/staff/")) {
       const parts = staffId.split("/staff/")[1].split(/[/?#]/);
       staffId = parts[0];
@@ -329,34 +517,40 @@ export default function AttendancePage() {
       staffId = staffId.replace("360ATTEND:", "");
     }
 
-    // Try matching by employee ID if not mongo ObjectId
-    const matchedStaff = staff.find((s) => s.$id === staffId || s._id === staffId || s.employeeId === staffId);
+    const matchedStaff = staff.find(
+      (s) => s.$id === staffId || s._id === staffId || s.employeeId?.toLowerCase() === staffId.toLowerCase(),
+    );
     const targetId = matchedStaff?.$id || matchedStaff?._id || staffId;
 
     try {
-      const res = await apiRequest(`/api/staff/${targetId}/attend`, {
+      const res = await apiRequest(`/api/staff/${encodeURIComponent(targetId)}/attend`, {
         method: "POST",
+        body: JSON.stringify({ scanMethod: "desk_scanner" }),
       });
 
       setLastScanResult({
         success: true,
         message: res.message || "Attendance recorded successfully!",
         staffName: res.member?.name || matchedStaff?.name || "Staff",
-        action: res.action === "checked_out" ? "Check-Out" : "Check-In",
+        action:
+          res.action === "checked_out"
+            ? "Check-Out"
+            : res.action === "already_completed"
+              ? "Already Completed"
+              : "Check-In",
       });
       setScanInput("");
       fetchData();
     } catch (err: any) {
       setLastScanResult({
         success: false,
-        message: err.message || "Failed to record attendance. Staff not found or unauthorized.",
+        message: err.message || "Failed to record attendance. Staff not found, inactive, or unauthorized.",
       });
     } finally {
       setScanning(false);
     }
   };
 
-  // Quick summary counts
   const presentCount = records.filter((r) => (r.status || "").toLowerCase() === "present").length;
   const absentCount = records.filter((r) => (r.status || "").toLowerCase() === "absent").length;
   const lateCount = records.filter((r) => (r.status || "").toLowerCase() === "late").length;
@@ -417,7 +611,6 @@ export default function AttendancePage() {
         </div>
 
         <div style={{ display: "flex", gap: 10 }}>
-          {/* Official Desk Scanner Button */}
           <button
             onClick={() => {
               setShowScannerModal(true);
@@ -481,49 +674,85 @@ export default function AttendancePage() {
         </p>
       )}
 
-      {/* Manual Entry Form */}
+      {/* Manual Entry Form with Exact Check-In & Check-Out Time */}
       {showMarkForm && (
         <form onSubmit={handleMarkAttendance} style={cardStyle}>
-          <h3 style={{ margin: "0 0 16px", fontSize: 16, fontWeight: 800, color: "#0F172A" }}>Manual Attendance Entry</h3>
-          <div style={{ display: "grid", gap: 16, gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))" }}>
-            <select
-              required
-              value={markForm.staffId || ""}
-              onChange={(e) => setMarkForm({ ...markForm, staffId: e.target.value })}
-              style={inputStyle}
-            >
-              <option value="">Select Staff Member</option>
-              {staff.map((s) => (
-                <option key={s.$id} value={s.$id}>
-                  {s.name} {s.employeeId ? `(${s.employeeId})` : ""}
-                </option>
-              ))}
-            </select>
-            <select
-              value={markForm.status}
-              onChange={(e) => setMarkForm({ ...markForm, status: e.target.value as any })}
-              style={inputStyle}
-            >
-              <option value="present">Present</option>
-              <option value="late">Late</option>
-              <option value="absent">Absent</option>
-              <option value="leave">On Leave</option>
-            </select>
-            <input
-              type="date"
-              value={markForm.date}
-              onChange={(e) => setMarkForm({ ...markForm, date: e.target.value })}
-              style={inputStyle}
-            />
-            <input
-              placeholder="Notes / Location (optional)"
-              value={markForm.notes || ""}
-              onChange={(e) => setMarkForm({ ...markForm, notes: e.target.value })}
-              style={inputStyle}
-            />
+          <h3 style={{ margin: "0 0 16px", fontSize: 16, fontWeight: 800, color: "#0F172A" }}>
+            Manual Attendance Entry (Exact Check-In &amp; Check-Out Time · WAT)
+          </h3>
+          <div style={{ display: "grid", gap: 14, gridTemplateColumns: "repeat(auto-fit, minmax(190px, 1fr))" }}>
+            <label style={labelColStyle}>
+              <span>Staff Member *</span>
+              <select
+                required
+                value={markForm.staffId}
+                onChange={(e) => setMarkForm({ ...markForm, staffId: e.target.value })}
+                style={inputStyle}
+              >
+                <option value="">Select Staff Member</option>
+                {staff
+                  .filter((s) => s.active !== false)
+                  .map((s) => (
+                    <option key={s.$id} value={s.$id}>
+                      {s.name} {s.employeeId ? `(${s.employeeId})` : ""}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <label style={labelColStyle}>
+              <span>Status</span>
+              <select
+                value={markForm.status}
+                onChange={(e) => setMarkForm({ ...markForm, status: e.target.value })}
+                style={inputStyle}
+              >
+                <option value="present">Present</option>
+                <option value="late">Late</option>
+                <option value="absent">Absent</option>
+                <option value="leave">On Leave</option>
+              </select>
+            </label>
+            <label style={labelColStyle}>
+              <span>Date</span>
+              <input
+                type="date"
+                value={markForm.date}
+                onChange={(e) => setMarkForm({ ...markForm, date: e.target.value })}
+                style={inputStyle}
+              />
+            </label>
+            <label style={labelColStyle}>
+              <span>Exact Check-In Time (optional — auto now)</span>
+              <input
+                type="time"
+                step="1"
+                value={markForm.checkInTime}
+                onChange={(e) => setMarkForm({ ...markForm, checkInTime: e.target.value })}
+                style={inputStyle}
+              />
+            </label>
+            <label style={labelColStyle}>
+              <span>Exact Check-Out Time (optional)</span>
+              <input
+                type="time"
+                step="1"
+                value={markForm.checkOutTime}
+                onChange={(e) => setMarkForm({ ...markForm, checkOutTime: e.target.value })}
+                style={inputStyle}
+              />
+            </label>
+            <label style={labelColStyle}>
+              <span>Notes / Location</span>
+              <input
+                placeholder="Notes / Location (optional)"
+                value={markForm.notes}
+                onChange={(e) => setMarkForm({ ...markForm, notes: e.target.value })}
+                style={inputStyle}
+              />
+            </label>
           </div>
           <button type="submit" disabled={loading} style={{ ...buttonStyle, marginTop: 16 }}>
-            {loading ? "Saving..." : "Save Record"}
+            {loading ? "Saving..." : "Save Attendance Record"}
           </button>
         </form>
       )}
@@ -531,59 +760,192 @@ export default function AttendancePage() {
       {/* Attendance Table */}
       <div style={cardStyle}>
         <div style={{ overflowX: "auto" }}>
-          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 600 }}>
+          <table style={{ width: "100%", borderCollapse: "collapse", minWidth: 880 }}>
             <thead>
               <tr style={{ borderBottom: "2px solid #F1F5F9", textAlign: "left" }}>
-                <th style={tableHeaderStyle}>Staff Name</th>
+                <th style={tableHeaderStyle}>Staff Member</th>
                 <th style={tableHeaderStyle}>Date</th>
                 <th style={tableHeaderStyle}>Status</th>
-                <th style={tableHeaderStyle}>Check In</th>
-                <th style={tableHeaderStyle}>Check Out</th>
-                <th style={tableHeaderStyle}>Notes / Location</th>
+                <th style={tableHeaderStyle}>Exact Check-In (WAT)</th>
+                <th style={tableHeaderStyle}>Exact Check-Out (WAT)</th>
+                <th style={tableHeaderStyle}>Duration</th>
+                <th style={tableHeaderStyle}>Recorded By / Source</th>
+                <th style={tableHeaderStyle}>Notes</th>
+                <th style={{ ...tableHeaderStyle, textAlign: "right" }}>Actions</th>
               </tr>
             </thead>
             <tbody>
-              {records.map((r) => (
-                <tr key={r.$id || r._id} style={{ borderBottom: "1px solid #F8FAFC" }}>
-                  <td style={tableCellStyle}>
-                    <div style={{ fontWeight: 800, color: "#0F172A" }}>{getStaffName(r.staffId)}</div>
-                    {typeof r.staffId === "object" && r.staffId?.department && (
-                      <div style={{ fontSize: 11, color: "#64748B" }}>{r.staffId.department}</div>
-                    )}
-                  </td>
-                  <td style={{ ...tableCellStyle, color: "#475569", fontWeight: 600 }}>{r.date}</td>
-                  <td style={tableCellStyle}>
-                    <span
-                      style={{
-                        color: getStatusColor(r.status),
-                        background: getStatusColor(r.status) + "18",
-                        border: `1px solid ${getStatusColor(r.status)}40`,
-                        padding: "3px 10px",
-                        borderRadius: 6,
-                        fontSize: 11.5,
-                        fontWeight: 800,
-                        textTransform: "uppercase",
-                        letterSpacing: 0.5,
-                      }}
-                    >
-                      {r.status || "Present"}
-                    </span>
-                  </td>
-                  <td style={{ ...tableCellStyle, color: "#0F172A", fontWeight: 600 }}>
-                    {formatTimeSafe(r.checkInTime)}
-                  </td>
-                  <td style={{ ...tableCellStyle, color: "#0F172A", fontWeight: 600 }}>
-                    {formatTimeSafe(r.checkOutTime)}
-                  </td>
-                  <td style={{ ...tableCellStyle, color: "#64748B", fontSize: 12 }}>
-                    {r.notes || r.location || "—"}
-                  </td>
-                </tr>
-              ))}
+              {records.map((r) => {
+                const sObj = getStaffObj(r.staffId);
+                const recId = r.$id || r._id || "";
+                const methodBadge = getMethodLabel(r.scanMethod);
+                const exactIn = formatExactTime(r.checkInTime, r.checkInAt);
+                const exactOut = formatExactTime(r.checkOutTime, r.checkOutAt);
+                const canQuickCheckOut = Boolean(r.checkInTime && !r.checkOutTime);
+
+                return (
+                  <tr key={recId} style={{ borderBottom: "1px solid #F8FAFC" }}>
+                    <td style={tableCellStyle}>
+                      <div style={{ fontWeight: 800, color: "#0F172A" }}>{sObj?.name || "Unknown Staff"}</div>
+                      <div style={{ fontSize: 11, color: "#64748B", marginTop: 2 }}>
+                        {sObj?.employeeId ? `${sObj.employeeId} · ` : ""}
+                        {sObj?.department || "General"}
+                      </div>
+                      {sObj?.phone && (
+                        <a
+                          href={`tel:${sObj.phone}`}
+                          style={{
+                            fontSize: 11,
+                            color: "#2563EB",
+                            textDecoration: "none",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 4,
+                            marginTop: 2,
+                            fontWeight: 600,
+                          }}
+                        >
+                          <Phone size={10} /> {sObj.phone}
+                        </a>
+                      )}
+                    </td>
+                    <td style={{ ...tableCellStyle, color: "#475569", fontWeight: 600, whiteSpace: "nowrap" }}>
+                      {r.date}
+                    </td>
+                    <td style={tableCellStyle}>
+                      <span
+                        style={{
+                          color: getStatusColor(r.status),
+                          background: getStatusColor(r.status) + "18",
+                          border: `1px solid ${getStatusColor(r.status)}40`,
+                          padding: "3px 10px",
+                          borderRadius: 6,
+                          fontSize: 11,
+                          fontWeight: 800,
+                          textTransform: "uppercase",
+                          letterSpacing: 0.5,
+                        }}
+                      >
+                        {r.status || "Present"}
+                      </span>
+                    </td>
+                    <td style={{ ...tableCellStyle, whiteSpace: "nowrap" }}>
+                      <div
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 5,
+                          fontFamily: "monospace",
+                          fontWeight: 800,
+                          fontSize: 12.5,
+                          color: r.checkInTime ? "#047857" : "#94A3B8",
+                          background: r.checkInTime ? "#ECFDF5" : "transparent",
+                          padding: r.checkInTime ? "4px 8px" : 0,
+                          borderRadius: 6,
+                        }}
+                      >
+                        {r.checkInTime && <Clock size={12} />}
+                        {exactIn}
+                      </div>
+                    </td>
+                    <td style={{ ...tableCellStyle, whiteSpace: "nowrap" }}>
+                      <div
+                        style={{
+                          display: "inline-flex",
+                          alignItems: "center",
+                          gap: 5,
+                          fontFamily: "monospace",
+                          fontWeight: 800,
+                          fontSize: 12.5,
+                          color: r.checkOutTime ? "#B91C1C" : "#94A3B8",
+                          background: r.checkOutTime ? "#FEF2F2" : "transparent",
+                          padding: r.checkOutTime ? "4px 8px" : 0,
+                          borderRadius: 6,
+                        }}
+                      >
+                        {r.checkOutTime && <Clock size={12} />}
+                        {exactOut}
+                      </div>
+                    </td>
+                    <td style={{ ...tableCellStyle, fontWeight: 700, color: "#334155", whiteSpace: "nowrap" }}>
+                      {computeDuration(r)}
+                    </td>
+                    <td style={tableCellStyle}>
+                      <div style={{ fontSize: 12, fontWeight: 700, color: "#0F172A", display: "flex", alignItems: "center", gap: 4 }}>
+                        {r.scanMethod === "whatsapp_bot" ? <MessageCircle size={12} color="#15803D" /> : <ShieldCheck size={12} color="#64748B" />}
+                        {r.checkedInBy?.name || r.checkedOutBy?.name || "Admin"}
+                      </div>
+                      <span
+                        style={{
+                          display: "inline-block",
+                          marginTop: 3,
+                          fontSize: 10,
+                          fontWeight: 700,
+                          padding: "2px 7px",
+                          borderRadius: 999,
+                          background: methodBadge.bg,
+                          color: methodBadge.color,
+                        }}
+                      >
+                        {methodBadge.text}
+                      </span>
+                    </td>
+                    <td style={{ ...tableCellStyle, color: "#64748B", fontSize: 12, maxWidth: 180 }}>
+                      {r.notes || r.location || "—"}
+                    </td>
+                    <td style={{ ...tableCellStyle, textAlign: "right", whiteSpace: "nowrap" }}>
+                      <div style={{ display: "inline-flex", gap: 6, alignItems: "center" }}>
+                        {canQuickCheckOut && (
+                          <button
+                            onClick={() => handleQuickCheckOut(r)}
+                            disabled={checkingOutId === recId}
+                            style={{
+                              padding: "5px 10px",
+                              borderRadius: 7,
+                              border: "1px solid #FECACA",
+                              background: "#FEF2F2",
+                              color: "#DC2626",
+                              fontSize: 11.5,
+                              fontWeight: 700,
+                              cursor: "pointer",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              gap: 4,
+                            }}
+                            title="Log exact Check-Out time right now"
+                          >
+                            <LogOutIcon size={12} />
+                            {checkingOutId === recId ? "..." : "Check Out"}
+                          </button>
+                        )}
+                        <button
+                          onClick={() => openEditModal(r)}
+                          style={{
+                            padding: "5px 9px",
+                            borderRadius: 7,
+                            border: "1px solid #CBD5E1",
+                            background: "#F8FAFC",
+                            color: "#334155",
+                            fontSize: 11.5,
+                            fontWeight: 700,
+                            cursor: "pointer",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 4,
+                          }}
+                          title="Edit exact check-in / check-out times"
+                        >
+                          <Edit3 size={12} /> Edit
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
               {records.length === 0 && !loading && (
                 <tr>
-                  <td colSpan={6} style={{ padding: 48, textAlign: "center", color: "#94A3B8" }}>
-                    No attendance records found for this period. Use the Desk Scanner or Manual Entry to record attendance.
+                  <td colSpan={9} style={{ padding: 48, textAlign: "center", color: "#94A3B8" }}>
+                    No attendance records found for this period. Use the Desk Scanner, WhatsApp Bot, or Manual Entry.
                   </td>
                 </tr>
               )}
@@ -591,6 +953,112 @@ export default function AttendancePage() {
           </table>
         </div>
       </div>
+
+      {/* ─── EDIT EXACT TIMES MODAL ─── */}
+      {editingRecord && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(15, 23, 42, 0.7)",
+            backdropFilter: "blur(4px)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            zIndex: 9999,
+            padding: 16,
+          }}
+        >
+          <form
+            onSubmit={handleSaveEdit}
+            style={{
+              background: "#FFFFFF",
+              borderRadius: 18,
+              maxWidth: 460,
+              width: "100%",
+              padding: 24,
+              boxShadow: "0 24px 50px rgba(0,0,0,0.25)",
+              display: "grid",
+              gap: 14,
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+              <div>
+                <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: "#0F172A" }}>
+                  Edit Exact Attendance Times
+                </h3>
+                <p style={{ margin: "2px 0 0", fontSize: 12, color: "#64748B" }}>
+                  {getStaffName(editingRecord.staffId)} · {editingRecord.date}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingRecord(null)}
+                style={{ background: "#F1F5F9", border: "none", borderRadius: "50%", width: 30, height: 30, cursor: "pointer" }}
+              >
+                <X size={16} color="#64748B" />
+              </button>
+            </div>
+
+            <label style={labelColStyle}>
+              <span>Status</span>
+              <select value={editStatus} onChange={(e) => setEditStatus(e.target.value)} style={inputStyle}>
+                <option value="present">Present</option>
+                <option value="late">Late</option>
+                <option value="absent">Absent</option>
+                <option value="leave">On Leave</option>
+              </select>
+            </label>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12 }}>
+              <label style={labelColStyle}>
+                <span>Exact Check-In (HH:MM:SS)</span>
+                <input
+                  type="time"
+                  step="1"
+                  value={editCheckIn}
+                  onChange={(e) => setEditCheckIn(e.target.value)}
+                  style={inputStyle}
+                />
+              </label>
+              <label style={labelColStyle}>
+                <span>Exact Check-Out (HH:MM:SS)</span>
+                <input
+                  type="time"
+                  step="1"
+                  value={editCheckOut}
+                  onChange={(e) => setEditCheckOut(e.target.value)}
+                  style={inputStyle}
+                />
+              </label>
+            </div>
+
+            <label style={labelColStyle}>
+              <span>Notes</span>
+              <input
+                type="text"
+                value={editNotes}
+                onChange={(e) => setEditNotes(e.target.value)}
+                placeholder="Notes or reason for adjustment"
+                style={inputStyle}
+              />
+            </label>
+
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 10, marginTop: 6 }}>
+              <button
+                type="button"
+                onClick={() => setEditingRecord(null)}
+                style={{ ...buttonStyle, background: "#E2E8F0", color: "#334155" }}
+              >
+                Cancel
+              </button>
+              <button type="submit" disabled={savingEdit} style={buttonStyle}>
+                {savingEdit ? "Saving..." : "Save Exact Times"}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
 
       {/* ─── DESK SCANNER MODAL ─── */}
       {showScannerModal && (
@@ -628,7 +1096,7 @@ export default function AttendancePage() {
                     Attendance Desk Scanner
                   </h3>
                   <p style={{ margin: "2px 0 0", fontSize: 12, color: "#64748B" }}>
-                    Official attendance checkpoint terminal
+                    Management-only checkpoint terminal (Exact WAT time)
                   </p>
                 </div>
               </div>
@@ -641,7 +1109,7 @@ export default function AttendancePage() {
             </div>
 
             <p style={{ fontSize: 13, color: "#475569", lineHeight: 1.4, margin: "0 0 16px" }}>
-              Scan the Staff ID card with your barcode scanner or enter the Staff ID / scan URL below. Attendance will be recorded under your authorized admin session.
+              Scan the Staff ID card with your barcode scanner or paste the Staff QR URL / Employee ID below. Exact Check-In or Check-Out time will be recorded under your management account.
             </p>
 
             <form
@@ -707,6 +1175,15 @@ export default function AttendancePage() {
   );
 }
 
+const labelColStyle: React.CSSProperties = {
+  display: "flex",
+  flexDirection: "column",
+  gap: 5,
+  fontSize: 11.5,
+  fontWeight: 700,
+  color: "#475569",
+};
+
 const inputStyle: React.CSSProperties = {
   padding: "8px 12px",
   borderRadius: 8,
@@ -746,15 +1223,17 @@ const metricBoxStyle: React.CSSProperties = {
 };
 
 const tableHeaderStyle: React.CSSProperties = {
-  padding: "12px 14px",
+  padding: "12px 12px",
   color: "#64748B",
   fontSize: 11,
   fontWeight: 800,
-  letterSpacing: 0.8,
+  letterSpacing: 0.7,
   textTransform: "uppercase",
+  whiteSpace: "nowrap",
 };
 
 const tableCellStyle: React.CSSProperties = {
-  padding: "14px 14px",
+  padding: "13px 12px",
   fontSize: 13,
+  verticalAlign: "top",
 };

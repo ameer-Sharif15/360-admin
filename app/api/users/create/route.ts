@@ -10,7 +10,7 @@ const API_BASE_URL =
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
-    const { username, displayName, email, password, role, supportType, location } = body;
+    const { username, displayName, email, phone, password, role, supportType, location } = body;
 
     if (!username || !displayName || !email || !password) {
       return NextResponse.json(
@@ -35,6 +35,7 @@ export async function POST(request: NextRequest) {
         name: displayName,
         displayName,
         email,
+        phone: phone ? String(phone).trim() : '',
         password,
         role: role || 'user',
         supportType: role === 'support' ? supportType : undefined,
