@@ -1,0 +1,339 @@
+export interface PermissionDefinition {
+  key: string;
+  label: string;
+  description: string;
+  group: string;
+}
+
+export const PERMISSION_CATALOG: PermissionDefinition[] = [
+  // Orders — Viewing
+  {
+    key: 'orders:view_rooms',
+    label: 'View Room Orders',
+    description: 'See incoming and active room reservations',
+    group: 'Orders & Reservations',
+  },
+  {
+    key: 'orders:view_kitchen',
+    label: 'View Kitchen / Food Orders',
+    description: 'See incoming food and internal kitchen orders',
+    group: 'Orders & Reservations',
+  },
+  {
+    key: 'orders:view_services',
+    label: 'View Services, Tickets & Gym Orders',
+    description: 'See service bookings, gate tickets, activities & gym orders',
+    group: 'Orders & Reservations',
+  },
+  {
+    key: 'orders:view_minimart',
+    label: 'View Mini Mart / Seller Orders',
+    description: 'See Mini Mart product orders',
+    group: 'Orders & Reservations',
+  },
+
+  // Orders — Actions
+  {
+    key: 'orders:create_room',
+    label: 'Create Room Reservations',
+    description: 'Create manual / walk-in room bookings for guests',
+    group: 'Order Actions',
+  },
+  {
+    key: 'orders:create_food',
+    label: 'Create Food / Kitchen Orders',
+    description: 'Create manual / walk-in food orders from kitchen portal',
+    group: 'Order Actions',
+  },
+  {
+    key: 'orders:create_service',
+    label: 'Create Service / Walk-in Orders',
+    description: 'Create manual service, ticket, or general orders',
+    group: 'Order Actions',
+  },
+  {
+    key: 'orders:confirm',
+    label: 'Confirm & Complete Orders',
+    description: 'Approve, confirm, and mark customer orders as completed',
+    group: 'Order Actions',
+  },
+  {
+    key: 'orders:cancel',
+    label: 'Cancel & Delete Orders',
+    description: 'Cancel or permanently delete customer orders',
+    group: 'Order Actions',
+  },
+  {
+    key: 'orders:chat',
+    label: 'Reply in Order Chats',
+    description: 'Open guest order chats and reply to customers',
+    group: 'Order Actions',
+  },
+
+  // Catalog & Operations
+  {
+    key: 'rooms:manage',
+    label: 'Manage Rooms',
+    description: 'Add, edit, delete rooms and toggle room availability',
+    group: 'Catalog & Operations',
+  },
+  {
+    key: 'kitchen:manage',
+    label: 'Manage Kitchen & Mini Mart Items',
+    description: 'Add, edit, delete, and toggle food / Mini Mart items',
+    group: 'Catalog & Operations',
+  },
+  {
+    key: 'services:manage',
+    label: 'Manage Services, Activities & Events',
+    description: 'Add, edit, delete services, activities, events & gallery items',
+    group: 'Catalog & Operations',
+  },
+
+  // Gym & Fitness
+  {
+    key: 'gym:activate',
+    label: 'Activate / Approve Gym Memberships',
+    description: 'Approve or reject pending gym registrations and subscriptions',
+    group: 'Gym & Fitness',
+  },
+  {
+    key: 'gym:manage',
+    label: 'Manage Gym Operations',
+    description: 'Create gym members, view gym analytics, scan attendance & delete memberships',
+    group: 'Gym & Fitness',
+  },
+
+  // Staff & Management
+  {
+    key: 'attendance:manage',
+    label: 'Scan & Manage Staff Attendance',
+    description: 'Scan staff QR codes, check-in/out staff, and edit attendance logs',
+    group: 'Staff & Management',
+  },
+  {
+    key: 'staff:manage',
+    label: 'Manage Staff Directory & Submissions',
+    description: 'Add/edit/disable staff, approve onboarding forms & run AI white-background photos',
+    group: 'Staff & Management',
+  },
+  {
+    key: 'staff:requests',
+    label: 'Approve Staff Loans & Leave Requests',
+    description: 'Review and approve/reject staff salary loans and leave applications',
+    group: 'Staff & Management',
+  },
+  {
+    key: 'payroll:manage',
+    label: 'Manage Payroll & Paystack Salaries',
+    description: 'Edit monthly salary schedules, sync bank recipients & disburse bulk Paystack payouts',
+    group: 'Staff & Management',
+  },
+  {
+    key: 'inventory:manage',
+    label: 'Manage Inventory & Supplies',
+    description: 'Add/edit/delete inventory stock, supply logs & AI table extraction',
+    group: 'Staff & Management',
+  },
+
+  // Executive & Admin
+  {
+    key: 'analytics:view',
+    label: 'View Dashboard & Revenue Analytics',
+    description: 'View hotel revenue figures, daily/monthly metrics & analytics charts',
+    group: 'Executive & Admin',
+  },
+  {
+    key: 'communication:broadcast',
+    label: 'Send Group Broadcasts & Staff Messaging',
+    description: 'Create staff group chats and send IT/Management broadcasts',
+    group: 'Executive & Admin',
+  },
+  {
+    key: 'users:manage',
+    label: 'Manage Users & Access Control',
+    description: 'View all users, edit user roles, and tick/untick staff access checkboxes',
+    group: 'Executive & Admin',
+  },
+];
+
+export const ALL_PERMISSION_KEYS = PERMISSION_CATALOG.map((p) => p.key);
+
+export const ROLE_DEFAULT_PERMISSIONS: Record<string, string[]> = {
+  admin: [...ALL_PERMISSION_KEYS],
+  super_admin: [...ALL_PERMISSION_KEYS],
+  director: [...ALL_PERMISSION_KEYS],
+  general_manager: [...ALL_PERMISSION_KEYS],
+  manager: [
+    'analytics:view',
+    'orders:view_rooms',
+    'orders:view_kitchen',
+    'orders:view_services',
+    'orders:view_minimart',
+    'orders:create_room',
+    'orders:create_food',
+    'orders:create_service',
+    'orders:confirm',
+    'orders:cancel',
+    'orders:chat',
+    'rooms:manage',
+    'kitchen:manage',
+    'services:manage',
+    'gym:activate',
+    'gym:manage',
+    'attendance:manage',
+    'staff:manage',
+    'staff:requests',
+    'payroll:manage',
+    'inventory:manage',
+    'communication:broadcast',
+    'users:manage',
+  ],
+  management: [
+    'analytics:view',
+    'orders:view_rooms',
+    'orders:view_kitchen',
+    'orders:view_services',
+    'orders:view_minimart',
+    'orders:create_room',
+    'orders:create_food',
+    'orders:create_service',
+    'orders:confirm',
+    'orders:cancel',
+    'orders:chat',
+    'rooms:manage',
+    'kitchen:manage',
+    'services:manage',
+    'gym:activate',
+    'gym:manage',
+    'attendance:manage',
+    'staff:manage',
+    'staff:requests',
+    'payroll:manage',
+    'inventory:manage',
+    'communication:broadcast',
+    'users:manage',
+  ],
+  reception: [
+    'orders:view_rooms',
+    'orders:view_kitchen',
+    'orders:create_room',
+    'orders:confirm',
+    'orders:cancel',
+    'orders:chat',
+    'rooms:manage',
+  ],
+  kitchen: [
+    'orders:view_kitchen',
+    'orders:create_food',
+    'orders:confirm',
+    'orders:cancel',
+    'orders:chat',
+    'kitchen:manage',
+  ],
+  services: [
+    'orders:view_services',
+    'orders:create_service',
+    'orders:confirm',
+    'orders:cancel',
+    'orders:chat',
+    'services:manage',
+    'gym:activate',
+  ],
+  seller: [
+    'orders:view_minimart',
+    'orders:confirm',
+    'orders:cancel',
+    'orders:chat',
+    'kitchen:manage',
+  ],
+  vendor: [
+    'orders:view_minimart',
+    'orders:confirm',
+    'orders:cancel',
+    'orders:chat',
+    'kitchen:manage',
+  ],
+  staff: [
+    'orders:view_rooms',
+    'orders:view_kitchen',
+    'orders:view_services',
+    'orders:confirm',
+    'orders:chat',
+  ],
+  user: [],
+};
+
+export function isFullAdmin(user: any): boolean {
+  const role = String(user?.role || '').toLowerCase().trim();
+  return role === 'admin' || role === 'super_admin';
+}
+
+export function getStaffProfileKey(user: any): string {
+  const role = String(user?.role || 'user').toLowerCase().trim();
+  if (role === 'support') {
+    const st = String(user?.supportType || '').toLowerCase().trim();
+    if (st === 'reception' || st === 'kitchen' || st === 'services') return st;
+    return 'reception';
+  }
+  return role;
+}
+
+export function getStaffProfileLabel(user: any): string {
+  const key = getStaffProfileKey(user);
+  const labels: Record<string, string> = {
+    super_admin: 'Super Admin',
+    admin: 'Admin',
+    director: 'Director',
+    general_manager: 'General Manager',
+    manager: 'Manager',
+    management: 'Management',
+    reception: 'Reception Staff',
+    kitchen: 'Kitchen Staff',
+    services: 'Services Staff',
+    seller: 'Mini Mart Seller',
+    vendor: 'Vendor',
+    staff: 'Staff',
+    user: 'Customer',
+  };
+  return labels[key] || key;
+}
+
+export function getDefaultPermissionsForUser(user: any): string[] {
+  const key = getStaffProfileKey(user);
+  return [...(ROLE_DEFAULT_PERMISSIONS[key] || [])];
+}
+
+export function getEffectivePermissions(user: any): string[] {
+  if (!user) return [];
+  if (isFullAdmin(user)) return [...ALL_PERMISSION_KEYS];
+  if (Array.isArray(user.effectivePermissions)) return user.effectivePermissions;
+  if (user.permissionsConfigured === true) {
+    return Array.isArray(user.permissions) ? user.permissions : [];
+  }
+  return getDefaultPermissionsForUser(user);
+}
+
+export function hasAnyPermission(user: any, ...keys: string[]): boolean {
+  if (!user) return false;
+  if (isFullAdmin(user)) return true;
+  if (keys.length === 0) return true;
+  const effective = getEffectivePermissions(user);
+  return keys.some((k) => effective.includes(k));
+}
+
+export const ADMIN_ROUTE_PERMISSIONS: Record<string, string[]> = {
+  '/': ['analytics:view', 'orders:view_rooms', 'orders:view_kitchen', 'orders:view_services', 'orders:view_minimart'],
+  '/users': ['users:manage'],
+  '/staffs': ['staff:manage', 'staff:requests', 'payroll:manage'],
+  '/gym': ['gym:manage', 'gym:activate'],
+  '/communication': ['communication:broadcast', 'orders:chat'],
+  '/sellers': ['kitchen:manage', 'orders:view_minimart', 'users:manage'],
+  '/attendance': ['attendance:manage'],
+  '/orders': ['orders:view_rooms', 'orders:view_kitchen', 'orders:view_services', 'orders:view_minimart', 'orders:confirm', 'orders:cancel'],
+  '/minimart': ['kitchen:manage'],
+  '/inventory': ['inventory:manage'],
+  '/services': ['services:manage'],
+  '/rooms': ['rooms:manage'],
+  '/activities': ['services:manage'],
+};

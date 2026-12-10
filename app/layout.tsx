@@ -5,6 +5,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import React, { useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from '../lib/auth-context';
 import { API_BASE_URL, apiRequest } from '../lib/api';
+import { ADMIN_ROUTE_PERMISSIONS, hasAnyPermission } from '../lib/permissions';
 import './globals.css';
 import {
   LayoutDashboard,
@@ -204,8 +205,17 @@ function ProtectedLayout({ children }: { children: React.ReactNode }) {
     return null;
   }
 
+  const visibleNavLinks = navLinks.filter((link) => {
+    const reqPerms = ADMIN_ROUTE_PERMISSIONS[link.href];
+    if (!reqPerms || reqPerms.length === 0) return true;
+    return hasAnyPermission(user, ...reqPerms);
+  });
+
   const activeLink = navLinks.find((l) => l.href === pathname);
   const ActiveIcon = activeLink?.icon;
+  const currentRoutePerms = ADMIN_ROUTE_PERMISSIONS[pathname] || [];
+  const hasCurrentRouteAccess =
+    currentRoutePerms.length === 0 || hasAnyPermission(user, ...currentRoutePerms);
 
   return (
     <div style={{ minHeight: '100vh', background: 'var(--bg-main)' }}>
@@ -321,7 +331,7 @@ function ProtectedLayout({ children }: { children: React.ReactNode }) {
           <div style={{ fontSize: 10.5, fontWeight: 700, color: '#64748B', letterSpacing: 1, textTransform: 'uppercase', padding: '0 12px 10px' }}>
             Main Menu
           </div>
-          {navLinks.map((link) => {
+          {visibleNavLinks.map((link) => {
             const isActive = pathname === link.href;
             const Icon = link.icon;
             return (
@@ -479,7 +489,32 @@ function ProtectedLayout({ children }: { children: React.ReactNode }) {
         </header>
 
         <div className="admin-page-container">
-          {children}
+          {hasCurrentRouteAccess ? (
+            children
+          ) : (
+            <div
+              style={{
+                background: '#FFFFFF',
+                border: '1px solid #FECACA',
+                borderRadius: 16,
+                padding: '48px 28px',
+                textAlign: 'center',
+                maxWidth: 520,
+                margin: '48px auto',
+                boxShadow: '0 8px 24px rgba(15, 23, 42, 0.06)',
+              }}
+            >
+              <div style={{ fontSize: 40, marginBottom: 12 }}>🔒</div>
+              <h3 style={{ margin: '0 0 8px', fontSize: 20, fontWeight: 800, color: '#0F172A' }}>
+                Access Restricted
+              </h3>
+              <p style={{ margin: 0, fontSize: 14, color: '#64748B', lineHeight: 1.5 }}>
+                Your account does not currently have permission to access{' '}
+                <strong>{activeLink?.name || pathname}</strong>. Contact an Admin to enable this
+                access from <strong>Users → Access Control</strong>.
+              </p>
+            </div>
+          )}
         </div>
       </main>
 

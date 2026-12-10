@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { uploadToCloudinary } from "../../lib/cloudinary";
 import { API_BASE_URL } from "../../lib/api";
+import { convertToWhiteBackgroundInBrowser } from "../../lib/whiteBgRemover";
 import {
   Upload,
   CheckCircle2,
@@ -64,6 +65,41 @@ const NIGERIAN_BANKS = [
   "Other / Microfinance Bank",
 ];
 
+const NIGERIAN_BANK_CODES: Record<string, string> = {
+  "Access Bank": "044",
+  "Citibank Nigeria": "023",
+  "Ecobank Nigeria": "050",
+  "Fidelity Bank": "070",
+  "First Bank of Nigeria": "011",
+  "First City Monument Bank (FCMB)": "214",
+  "Globus Bank": "00103",
+  "Guaranty Trust Bank (GTBank)": "058",
+  "Heritage Bank": "030",
+  "Jaiz Bank": "301",
+  "Keystone Bank": "082",
+  "Kuda Bank": "50211",
+  "Moniepoint MFB": "50515",
+  "OPay": "999992",
+  "Optimus Bank": "107",
+  "Palmpay": "999991",
+  "Parallex Bank": "104",
+  "Polaris Bank": "076",
+  "PremiumTrust Bank": "105",
+  "Providus Bank": "101",
+  "Signature Bank": "106",
+  "Stanbic IBTC Bank": "221",
+  "Standard Chartered Bank": "068",
+  "Sterling Bank": "232",
+  "SunTrust Bank": "100",
+  "TAJBank": "302",
+  "Titan Trust Bank": "102",
+  "Union Bank of Nigeria": "032",
+  "United Bank for Africa (UBA)": "033",
+  "Unity Bank": "215",
+  "Wema Bank": "035",
+  "Zenith Bank": "057",
+};
+
 const DEPARTMENTS = [
   "Management",
   "IT & Systems",
@@ -96,6 +132,11 @@ export default function StaffFormPage() {
 
   const [passportFile, setPassportFile] = useState<File | null>(null);
   const [passportPreview, setPassportPreview] = useState<string | null>(null);
+  const [whiteBgFile, setWhiteBgFile] = useState<File | null>(null);
+  const [whiteBgPreview, setWhiteBgPreview] = useState<string | null>(null);
+  const [useWhiteBg, setUseWhiteBg] = useState(true);
+  const [bgProcessing, setBgProcessing] = useState(false);
+  const [bgProgressText, setBgProgressText] = useState("");
 
   const [documents, setDocuments] = useState<UploadedDoc[]>([]);
   const [currentDocTitle, setCurrentDocTitle] = useState("");
@@ -110,7 +151,7 @@ export default function StaffFormPage() {
   const [submitted, setSubmitted] = useState(false);
   const [submissionRef, setSubmissionRef] = useState("");
 
-  const handlePassportChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePassportChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     if (e.target.files && e.target.files[0]) {
       const file = e.target.files[0];
       if (!file.type.startsWith("image/")) {
@@ -119,7 +160,27 @@ export default function StaffFormPage() {
       }
       setPassportFile(file);
       setPassportPreview(URL.createObjectURL(file));
+      setWhiteBgFile(null);
+      setWhiteBgPreview(null);
+      setUseWhiteBg(true);
       setErrorMsg("");
+
+      // Automatically remove background and place on pure white (#FFFFFF) in browser
+      setBgProcessing(true);
+      setBgProgressText("Preparing pure white background...");
+      try {
+        const result = await convertToWhiteBackgroundInBrowser(file, {
+          fileName: file.name,
+          onProgress: (label) => setBgProgressText(label),
+        });
+        setWhiteBgFile(result.file);
+        setWhiteBgPreview(result.dataUrl);
+      } catch (bgErr: any) {
+        console.warn("Auto white-background skipped in browser:", bgErr?.message || bgErr);
+      } finally {
+        setBgProcessing(false);
+        setBgProgressText("");
+      }
     }
   };
 
@@ -194,10 +255,20 @@ export default function StaffFormPage() {
     try {
       setLoading(true);
 
+      let uploadedOriginalUrl = "";
       let uploadedPhotoUrl = "";
+      let photoBgProcessed = false;
+
       if (passportFile) {
         setUploadProgressText("Uploading passport photograph...");
-        uploadedPhotoUrl = await uploadToCloudinary(passportFile, "staff_passports");
+        uploadedOriginalUrl = await uploadToCloudinary(passportFile, "staff_passports");
+        uploadedPhotoUrl = uploadedOriginalUrl;
+
+        if (whiteBgFile && useWhiteBg) {
+          setUploadProgressText("Uploading white-background passport photograph...");
+          uploadedPhotoUrl = await uploadToCloudinary(whiteBgFile, "staff_passports_whitebg");
+          photoBgProcessed = true;
+        }
       }
 
       const uploadedDocsPayload: Array<{ title: string; fileUrl: string; fileType: string }> = [];
@@ -223,7 +294,10 @@ export default function StaffFormPage() {
         position: position.trim() || "Staff",
         employeeId: employeeId.trim(),
         photoUrl: uploadedPhotoUrl,
+        originalPhotoUrl: uploadedOriginalUrl || uploadedPhotoUrl,
+        photoBgProcessed,
         bankName: finalBankName,
+        bankCode: NIGERIAN_BANK_CODES[selectedBank] || "",
         accountNumber: accountNumber.trim(),
         accountName: accountName.trim(),
         salary: Number(salary.replace(/[^0-9.]/g, "")) || 0,
@@ -420,6 +494,9 @@ export default function StaffFormPage() {
                   setSalary("");
                   setPassportFile(null);
                   setPassportPreview(null);
+                  setWhiteBgFile(null);
+                  setWhiteBgPreview(null);
+                  setUseWhiteBg(true);
                   setDocuments([]);
                 }}
                 className="sf-btn-submit"
@@ -576,15 +653,21 @@ export default function StaffFormPage() {
                 </div>
 
                 <div className="sf-passport-wrap">
-                  <div className="sf-passport-box">
+                  <div className="sf-passport-box" style={{ background: whiteBgPreview && useWhiteBg ? "#ffffff" : "#fef2f2" }}>
                     {passportPreview ? (
                       <>
-                        <img src={passportPreview} alt="Passport Preview" className="sf-passport-img" />
+                        <img
+                          src={whiteBgPreview && useWhiteBg ? whiteBgPreview : passportPreview}
+                          alt="Passport Preview"
+                          className="sf-passport-img"
+                        />
                         <button
                           type="button"
                           onClick={() => {
                             setPassportFile(null);
                             setPassportPreview(null);
+                            setWhiteBgFile(null);
+                            setWhiteBgPreview(null);
                           }}
                           className="sf-passport-overlay"
                         >
@@ -610,8 +693,36 @@ export default function StaffFormPage() {
                       style={{ padding: "8px 10px", cursor: "pointer" }}
                     />
                     <div className="sf-input-hint">
-                      Maximum size: 10MB. Must have good lighting, front-facing framing, and a pure plain white background.
+                      Maximum size: 10MB. Your photo background is automatically converted to a pure studio white background right in your browser.
                     </div>
+                    {bgProcessing && (
+                      <div style={{ marginTop: 8, fontSize: 12, fontWeight: 700, color: "#ea580c" }}>
+                        ✨ {bgProgressText || "Applying pure white background..."}
+                      </div>
+                    )}
+                    {!bgProcessing && whiteBgPreview && (
+                      <div style={{ marginTop: 8, display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+                        <span style={{ fontSize: 12, fontWeight: 700, color: "#059669" }}>
+                          {useWhiteBg ? "✓ Pure white background applied" : "Showing original photo"}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setUseWhiteBg((v) => !v)}
+                          style={{
+                            border: "1px solid #cbd5e1",
+                            background: "#f8fafc",
+                            color: "#334155",
+                            fontSize: 11.5,
+                            fontWeight: 700,
+                            padding: "4px 10px",
+                            borderRadius: 8,
+                            cursor: "pointer",
+                          }}
+                        >
+                          {useWhiteBg ? "Use Original" : "Use White BG"}
+                        </button>
+                      </div>
+                    )}
                   </div>
                 </div>
               </div>
@@ -824,7 +935,7 @@ export default function StaffFormPage() {
               <div style={{ display: "flex", alignItems: "center", gap: 16, background: "#f8fafc", padding: 14, borderRadius: 14, border: "1px solid #e2e8f0", marginBottom: 18 }}>
                 {passportPreview && (
                   <img
-                    src={passportPreview}
+                    src={whiteBgPreview && useWhiteBg ? whiteBgPreview : passportPreview}
                     alt="Passport"
                     style={{ width: 68, height: 85, objectFit: "cover", borderRadius: 10, border: "2px solid #ef4444" }}
                   />

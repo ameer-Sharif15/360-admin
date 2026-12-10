@@ -1,10 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 
-const rawBaseUrl = process.env.NEXT_PUBLIC_API_BASE_URL || 'https://three60-backend-4sv4.onrender.com';
+const rawBaseUrl =
+  process.env.NEXT_PUBLIC_API_BASE_URL ||
+  'https://api.360degreeglobalestate.org';
 const API_BASE_URL =
   rawBaseUrl.includes('three60-backend-l6nc.onrender.com') ||
-  rawBaseUrl.includes('three60-backend-a17m.onrender.com')
-    ? 'https://three60-backend-4sv4.onrender.com'
+  rawBaseUrl.includes('three60-backend-a17m.onrender.com') ||
+  rawBaseUrl.includes('three60-backend-4sv4.onrender.com')
+    ? 'https://api.360degreeglobalestate.org'
     : rawBaseUrl;
 
 export async function POST(request: NextRequest) {

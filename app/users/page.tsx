@@ -3,6 +3,15 @@
 import { ID, Query, type Models } from "../../lib/appwrite";
 import { useEffect, useMemo, useState } from "react";
 import { getClients } from "../../lib/appwrite";
+import { apiRequest } from "../../lib/api";
+import {
+  ALL_PERMISSION_KEYS,
+  PERMISSION_CATALOG,
+  getDefaultPermissionsForUser,
+  getEffectivePermissions,
+  getStaffProfileLabel,
+  isFullAdmin,
+} from "../../lib/permissions";
 import LoaderButton from "../../components/LoaderButton";
 import {
   Search,
@@ -19,6 +28,9 @@ import {
   CheckCircle2,
   Trash2,
   Edit,
+  KeyRound,
+  RotateCcw,
+  Lock,
 } from "lucide-react";
 
 type User = {
@@ -32,6 +44,11 @@ type User = {
   branchAssignedId?: string;
   preferredBranchId?: string;
   location?: string;
+  permissions?: string[];
+  permissionsConfigured?: boolean;
+  effectivePermissions?: string[];
+  defaultPermissions?: string[];
+  adminPanelAccess?: boolean;
 };
 
 const COLLECTION = "users";
@@ -105,6 +122,12 @@ export default function UsersPage() {
   const [selectedRole, setSelectedRole] = useState<string>("all");
   const [selectedLocation, setSelectedLocation] = useState<string>("all");
 
+  // Access Control Modal state
+  const [accessModalUser, setAccessModalUser] = useState<User | null>(null);
+  const [draftPermissions, setDraftPermissions] = useState<Set<string>>(new Set());
+  const [draftAdminPanelAccess, setDraftAdminPanelAccess] = useState<boolean>(false);
+  const [savingPermissions, setSavingPermissions] = useState(false);
+
   const clientBundle = useMemo(() => {
     try {
       return getClients();
@@ -115,20 +138,66 @@ export default function UsersPage() {
   }, []);
 
   const fetchUsers = async () => {
-    if (!clientBundle) return;
     setLoading(true);
     setError(null);
     try {
-      const res = await clientBundle.databases.listDocuments<
-        User & Models.Document
-      >(clientBundle.databaseId, COLLECTION, [
-        Query.limit(100),
-      ]);
-      setUsers(res.documents);
+      const res = await apiRequest("/api/users");
+      const list = Array.isArray(res?.documents) ? res.documents : Array.isArray(res) ? res : [];
+      const normalized: User[] = list.map((u: any) => ({
+        ...u,
+        $id: u.$id || u._id,
+      }));
+      setUsers(normalized);
     } catch (e: any) {
       setError(e.message);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const openAccessModal = (targetUser: User) => {
+    const effective = getEffectivePermissions(targetUser);
+    setAccessModalUser(targetUser);
+    setDraftPermissions(new Set(effective));
+    setDraftAdminPanelAccess(Boolean(targetUser.adminPanelAccess) || isFullAdmin(targetUser));
+  };
+
+  const togglePermissionKey = (key: string) => {
+    setDraftPermissions((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const handleSaveAccessPermissions = async (resetToDefaults = false) => {
+    if (!accessModalUser) return;
+    setSavingPermissions(true);
+    setError(null);
+    try {
+      const res = await apiRequest(`/api/users/${accessModalUser.$id}/permissions`, {
+        method: "PUT",
+        body: JSON.stringify(
+          resetToDefaults
+            ? { resetToDefaults: true, adminPanelAccess: draftAdminPanelAccess }
+            : {
+                permissions: Array.from(draftPermissions),
+                adminPanelAccess: draftAdminPanelAccess,
+              }
+        ),
+      });
+      await fetchUsers();
+      setAccessModalUser(null);
+      setSuccess(
+        res?.message ||
+          `Updated access permissions for ${accessModalUser.displayName}!`
+      );
+      setTimeout(() => setSuccess(null), 4500);
+    } catch (e: any) {
+      setError(e.message || "Failed to save access permissions");
+    } finally {
+      setSavingPermissions(false);
     }
   };
 
@@ -272,16 +341,35 @@ export default function UsersPage() {
     return Array.from(locs).sort();
   }, [users]);
 
-  // Role count metrics
+  // Role count metrics (including explicit staff departments: Reception, Kitchen, Services, Managers)
   const roleCounts = useMemo(() => {
-    const counts = { all: users.length, user: 0, support: 0, admin: 0, manager: 0, seller: 0 };
+    const counts = {
+      all: users.length,
+      user: 0,
+      support: 0,
+      reception: 0,
+      kitchen: 0,
+      services: 0,
+      admin: 0,
+      manager: 0,
+      seller: 0,
+    };
     users.forEach((u) => {
       const r = (u.role || "user").toLowerCase();
+      const st = (u.supportType || "").toLowerCase();
       if (r === "admin" || r === "super_admin") counts.admin++;
-      else if (r === "support") counts.support++;
-      else if (r === "manager" || r === "management") counts.manager++;
-      else if (r === "seller") counts.seller++;
-      else counts.user++;
+      else if (r === "support") {
+        counts.support++;
+        if (st === "reception") counts.reception++;
+        else if (st === "kitchen") counts.kitchen++;
+        else if (st === "services") counts.services++;
+      } else if (r === "manager" || r === "management" || r === "director" || r === "general_manager") {
+        counts.manager++;
+      } else if (r === "seller" || r === "vendor") {
+        counts.seller++;
+      } else {
+        counts.user++;
+      }
     });
     return counts;
   }, [users]);
@@ -292,11 +380,25 @@ export default function UsersPage() {
       // Role filter
       if (selectedRole !== "all") {
         const r = (u.role || "user").toLowerCase();
+        const st = (u.supportType || "").toLowerCase();
         if (selectedRole === "admin" && r !== "admin" && r !== "super_admin") return false;
         if (selectedRole === "support" && r !== "support") return false;
-        if (selectedRole === "manager" && r !== "manager" && r !== "management") return false;
-        if (selectedRole === "seller" && r !== "seller") return false;
-        if (selectedRole === "user" && (r === "admin" || r === "super_admin" || r === "support" || r === "manager" || r === "management" || r === "seller")) return false;
+        if (selectedRole === "reception" && !(r === "support" && st === "reception")) return false;
+        if (selectedRole === "kitchen" && !(r === "support" && st === "kitchen")) return false;
+        if (selectedRole === "services" && !(r === "support" && st === "services")) return false;
+        if (
+          selectedRole === "manager" &&
+          !["manager", "management", "director", "general_manager"].includes(r)
+        ) {
+          return false;
+        }
+        if (selectedRole === "seller" && r !== "seller" && r !== "vendor") return false;
+        if (
+          selectedRole === "user" &&
+          ["admin", "super_admin", "support", "manager", "management", "director", "general_manager", "seller", "vendor"].includes(r)
+        ) {
+          return false;
+        }
       }
 
       // Location filter
@@ -746,11 +848,13 @@ export default function UsersPage() {
           </span>
           {[
             { id: "all", label: "All Users", count: roleCounts.all },
-            { id: "user", label: "Customers", count: roleCounts.user },
-            { id: "support", label: "Support", count: roleCounts.support },
-            { id: "admin", label: "Admins", count: roleCounts.admin },
             { id: "manager", label: "Managers", count: roleCounts.manager },
+            { id: "reception", label: "Reception", count: roleCounts.reception },
+            { id: "kitchen", label: "Kitchen", count: roleCounts.kitchen },
+            { id: "services", label: "Services", count: roleCounts.services },
             { id: "seller", label: "Sellers", count: roleCounts.seller },
+            { id: "admin", label: "Admins", count: roleCounts.admin },
+            { id: "user", label: "Customers", count: roleCounts.user },
           ].map((pill) => {
             const isActive = selectedRole === pill.id;
             return (
@@ -925,6 +1029,51 @@ export default function UsersPage() {
                           <MapPin size={10} color="#64748B" /> {user.location}
                         </span>
                       )}
+                      {isFullAdmin(user) ? (
+                        <span
+                          style={{
+                            background: "#DBEAFE",
+                            color: "#1E40AF",
+                            padding: "2px 8px",
+                            borderRadius: 999,
+                            fontSize: 10.5,
+                            fontWeight: 800,
+                          }}
+                        >
+                          Full Admin Access
+                        </span>
+                      ) : (user.role || "user").toLowerCase() !== "user" || user.permissionsConfigured ? (
+                        <span
+                          style={{
+                            background: user.permissionsConfigured ? "#FFF7ED" : "#F1F5F9",
+                            color: user.permissionsConfigured ? "#C2410C" : "#475569",
+                            border: user.permissionsConfigured
+                              ? "1px solid #FDBA74"
+                              : "1px solid #E2E8F0",
+                            padding: "2px 8px",
+                            borderRadius: 999,
+                            fontSize: 10.5,
+                            fontWeight: 700,
+                          }}
+                        >
+                          {user.permissionsConfigured ? "Custom Access" : "Default Access"} (
+                          {getEffectivePermissions(user).length}/{ALL_PERMISSION_KEYS.length})
+                        </span>
+                      ) : null}
+                      {user.adminPanelAccess && !isFullAdmin(user) && (
+                        <span
+                          style={{
+                            background: "#ECFDF5",
+                            color: "#047857",
+                            padding: "2px 8px",
+                            borderRadius: 999,
+                            fontSize: 10.5,
+                            fontWeight: 700,
+                          }}
+                        >
+                          Admin Panel ✓
+                        </span>
+                      )}
                     </div>
 
                     <div style={{ display: "flex", gap: 12, alignItems: "center", marginTop: 3, flexWrap: "wrap" }}>
@@ -960,7 +1109,20 @@ export default function UsersPage() {
                 </div>
 
                 {/* Right: Actions */}
-                <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
+                  <button
+                    onClick={() => openAccessModal(user)}
+                    style={{
+                      ...smallButtonStyle,
+                      background: isFullAdmin(user) ? "#F1F5F9" : "#FFF7ED",
+                      color: isFullAdmin(user) ? "#475569" : "#C2410C",
+                      border: isFullAdmin(user) ? "1px solid #CBD5E1" : "1px solid #FDBA74",
+                      fontWeight: 700,
+                    }}
+                    title="Tick or untick what this staff member can and cannot do"
+                  >
+                    <KeyRound size={12} /> Access Control
+                  </button>
                   <button
                     onClick={() => handleEdit(user)}
                     style={{ ...smallButtonStyle, background: "#EFF6FF", color: "#1D4ED8" }}
@@ -998,6 +1160,432 @@ export default function UsersPage() {
           })}
         </div>
       </div>
+
+      {/* ── MODAL: STAFF ACCESS CONTROL CHECKBOXES ── */}
+      {accessModalUser && (() => {
+        const targetIsFullAdmin = isFullAdmin(accessModalUser);
+        const roleDefaultKeys = getDefaultPermissionsForUser(accessModalUser);
+        const roleDefaultSet = new Set(roleDefaultKeys);
+        const roleLabel = getStaffProfileLabel(accessModalUser);
+        const defaultItems = PERMISSION_CATALOG.filter((p) => roleDefaultSet.has(p.key));
+        const extraItems = PERMISSION_CATALOG.filter((p) => !roleDefaultSet.has(p.key));
+
+        const extraByGroup = extraItems.reduce<Record<string, typeof PERMISSION_CATALOG>>(
+          (acc, item) => {
+            if (!acc[item.group]) acc[item.group] = [];
+            acc[item.group].push(item);
+            return acc;
+          },
+          {}
+        );
+
+        return (
+          <div
+            style={{
+              position: "fixed",
+              inset: 0,
+              background: "rgba(15, 23, 42, 0.6)",
+              backdropFilter: "blur(4px)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: 16,
+              zIndex: 999,
+            }}
+          >
+            <div
+              style={{
+                background: "#FFFFFF",
+                borderRadius: 18,
+                width: "100%",
+                maxWidth: 820,
+                maxHeight: "90vh",
+                display: "flex",
+                flexDirection: "column",
+                boxShadow: "0 24px 60px rgba(15, 23, 42, 0.35)",
+                overflow: "hidden",
+              }}
+            >
+              {/* Modal Header */}
+              <div
+                style={{
+                  padding: "18px 22px",
+                  borderBottom: "1px solid #E2E8F0",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "flex-start",
+                  gap: 12,
+                  background: "#F8FAFC",
+                }}
+              >
+                <div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <KeyRound size={18} color="#FF7F50" />
+                    <h3 style={{ margin: 0, fontSize: 18, fontWeight: 800, color: "#0F172A" }}>
+                      Staff Access Control — {accessModalUser.displayName}
+                    </h3>
+                    <span
+                      style={{
+                        padding: "3px 10px",
+                        borderRadius: 999,
+                        fontSize: 11,
+                        fontWeight: 800,
+                        background: "#FFF7ED",
+                        color: "#C2410C",
+                        border: "1px solid #FDBA74",
+                      }}
+                    >
+                      {roleLabel}
+                    </span>
+                  </div>
+                  <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "#64748B" }}>
+                    @{accessModalUser.username} · {accessModalUser.email} — Tick what this staff
+                    member <strong>can</strong> do and untick what they <strong>cannot</strong> do.
+                  </p>
+                </div>
+                <button
+                  onClick={() => setAccessModalUser(null)}
+                  style={{
+                    background: "none",
+                    border: "none",
+                    cursor: "pointer",
+                    color: "#64748B",
+                    padding: 4,
+                  }}
+                >
+                  <X size={20} />
+                </button>
+              </div>
+
+              {/* Modal Body */}
+              <div style={{ padding: "18px 22px", overflowY: "auto", display: "grid", gap: 18 }}>
+                {targetIsFullAdmin && (
+                  <div
+                    style={{
+                      background: "#EFF6FF",
+                      border: "1px solid #BFDBFE",
+                      borderRadius: 10,
+                      padding: "12px 14px",
+                      fontSize: 13,
+                      color: "#1E40AF",
+                      fontWeight: 600,
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 8,
+                    }}
+                  >
+                    <Lock size={16} /> Full Admin accounts automatically retain access to every
+                    action in the system so you can never lock yourself out. To restrict this user,
+                    first change their role to Manager, Support (Reception/Kitchen/Services), or
+                    Seller.
+                  </div>
+                )}
+
+                {/* Quick Controls & Admin Dashboard Login Toggle */}
+                {!targetIsFullAdmin && (
+                  <div
+                    style={{
+                      display: "flex",
+                      justifyContent: "space-between",
+                      alignItems: "center",
+                      flexWrap: "wrap",
+                      gap: 10,
+                      background: "#F8FAFC",
+                      border: "1px solid #E2E8F0",
+                      borderRadius: 12,
+                      padding: "12px 14px",
+                    }}
+                  >
+                    <label
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: 10,
+                        cursor: "pointer",
+                        fontSize: 13,
+                        fontWeight: 700,
+                        color: "#0F172A",
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={draftAdminPanelAccess}
+                        onChange={(e) => setDraftAdminPanelAccess(e.target.checked)}
+                        style={{ width: 17, height: 17, accentColor: "#FF7F50", cursor: "pointer" }}
+                      />
+                      <span>Allow login to Admin Web Dashboard (shows only ticked tabs)</span>
+                    </label>
+
+                    <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+                      <button
+                        type="button"
+                        onClick={() => setDraftPermissions(new Set(roleDefaultKeys))}
+                        style={{
+                          ...smallButtonStyle,
+                          background: "#EFF6FF",
+                          color: "#1D4ED8",
+                        }}
+                      >
+                        <RotateCcw size={12} /> Role Defaults ({roleDefaultKeys.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDraftPermissions(new Set(ALL_PERMISSION_KEYS))}
+                        style={{
+                          ...smallButtonStyle,
+                          background: "#DCFCE7",
+                          color: "#15803D",
+                        }}
+                      >
+                        Select All ({ALL_PERMISSION_KEYS.length})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDraftPermissions(new Set())}
+                        style={{
+                          ...smallButtonStyle,
+                          background: "#FEE2E2",
+                          color: "#B91C1C",
+                        }}
+                      >
+                        Uncheck All
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Section 1: This Role's Standard Capabilities */}
+                {defaultItems.length > 0 && (
+                  <div
+                    style={{
+                      background: "#FFFBF7",
+                      border: "1.5px solid #FDBA74",
+                      borderRadius: 12,
+                      padding: 16,
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        justifyContent: "space-between",
+                        alignItems: "center",
+                        marginBottom: 12,
+                      }}
+                    >
+                      <div>
+                        <div style={{ fontSize: 14, fontWeight: 800, color: "#9A3412" }}>
+                          {roleLabel} — Standard Capabilities
+                        </div>
+                        <div style={{ fontSize: 12, color: "#C2410C" }}>
+                          Untick any box below to remove that ability from {accessModalUser.displayName}.
+                        </div>
+                      </div>
+                      <span
+                        style={{
+                          fontSize: 11.5,
+                          fontWeight: 800,
+                          color: "#EA580C",
+                          background: "#FFEDD5",
+                          padding: "3px 9px",
+                          borderRadius: 999,
+                        }}
+                      >
+                        {defaultItems.filter((p) => draftPermissions.has(p.key)).length} /{" "}
+                        {defaultItems.length} active
+                      </span>
+                    </div>
+
+                    <div
+                      style={{
+                        display: "grid",
+                        gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))",
+                        gap: 10,
+                      }}
+                    >
+                      {defaultItems.map((perm) => {
+                        const checked = targetIsFullAdmin || draftPermissions.has(perm.key);
+                        return (
+                          <label
+                            key={perm.key}
+                            style={{
+                              display: "flex",
+                              alignItems: "flex-start",
+                              gap: 10,
+                              padding: "10px 12px",
+                              borderRadius: 10,
+                              background: checked ? "#FFFFFF" : "#F8FAFC",
+                              border: checked ? "1.5px solid #FF7F50" : "1px solid #E2E8F0",
+                              cursor: targetIsFullAdmin ? "not-allowed" : "pointer",
+                              opacity: targetIsFullAdmin ? 0.85 : 1,
+                            }}
+                          >
+                            <input
+                              type="checkbox"
+                              checked={checked}
+                              disabled={targetIsFullAdmin}
+                              onChange={() => togglePermissionKey(perm.key)}
+                              style={{
+                                width: 17,
+                                height: 17,
+                                marginTop: 2,
+                                accentColor: "#FF7F50",
+                                cursor: targetIsFullAdmin ? "not-allowed" : "pointer",
+                              }}
+                            />
+                            <div>
+                              <div style={{ fontSize: 13, fontWeight: 700, color: "#0F172A" }}>
+                                {perm.label}
+                              </div>
+                              <div style={{ fontSize: 11, color: "#64748B", marginTop: 2 }}>
+                                {perm.description}
+                              </div>
+                            </div>
+                          </label>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
+                {/* Section 2: Additional App Capabilities Admin Can Grant */}
+                {Object.keys(extraByGroup).length > 0 && (
+                  <div style={{ display: "grid", gap: 14 }}>
+                    <div style={{ fontSize: 13.5, fontWeight: 800, color: "#334155" }}>
+                      Additional App Access (Tick to Grant Extra Capabilities)
+                    </div>
+                    {Object.entries(extraByGroup).map(([groupName, items]) => (
+                      <div
+                        key={groupName}
+                        style={{
+                          border: "1px solid #E2E8F0",
+                          borderRadius: 12,
+                          padding: 14,
+                          background: "#FFFFFF",
+                        }}
+                      >
+                        <div
+                          style={{
+                            fontSize: 12,
+                            fontWeight: 800,
+                            color: "#475569",
+                            textTransform: "uppercase",
+                            letterSpacing: 0.5,
+                            marginBottom: 10,
+                          }}
+                        >
+                          {groupName}
+                        </div>
+                        <div
+                          style={{
+                            display: "grid",
+                            gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))",
+                            gap: 10,
+                          }}
+                        >
+                          {items.map((perm) => {
+                            const checked = targetIsFullAdmin || draftPermissions.has(perm.key);
+                            return (
+                              <label
+                                key={perm.key}
+                                style={{
+                                  display: "flex",
+                                  alignItems: "flex-start",
+                                  gap: 10,
+                                  padding: "9px 11px",
+                                  borderRadius: 9,
+                                  background: checked ? "#F0FDF4" : "#F8FAFC",
+                                  border: checked ? "1.5px solid #22C55E" : "1px solid #E2E8F0",
+                                  cursor: targetIsFullAdmin ? "not-allowed" : "pointer",
+                                }}
+                              >
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  disabled={targetIsFullAdmin}
+                                  onChange={() => togglePermissionKey(perm.key)}
+                                  style={{
+                                    width: 16,
+                                    height: 16,
+                                    marginTop: 2,
+                                    accentColor: "#16A34A",
+                                    cursor: targetIsFullAdmin ? "not-allowed" : "pointer",
+                                  }}
+                                />
+                                <div>
+                                  <div style={{ fontSize: 12.5, fontWeight: 700, color: "#0F172A" }}>
+                                    {perm.label}
+                                  </div>
+                                  <div style={{ fontSize: 11, color: "#64748B", marginTop: 2 }}>
+                                    {perm.description}
+                                  </div>
+                                </div>
+                              </label>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Modal Footer */}
+              <div
+                style={{
+                  padding: "14px 22px",
+                  borderTop: "1px solid #E2E8F0",
+                  background: "#F8FAFC",
+                  display: "flex",
+                  justifyContent: "space-between",
+                  alignItems: "center",
+                  flexWrap: "wrap",
+                  gap: 10,
+                }}
+              >
+                <div style={{ fontSize: 12.5, fontWeight: 700, color: "#334155" }}>
+                  Selected:{" "}
+                  <strong style={{ color: "#EA580C" }}>
+                    {targetIsFullAdmin ? ALL_PERMISSION_KEYS.length : draftPermissions.size}
+                  </strong>{" "}
+                  of {ALL_PERMISSION_KEYS.length} capabilities
+                </div>
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  {!targetIsFullAdmin && accessModalUser.permissionsConfigured && (
+                    <LoaderButton
+                      loading={savingPermissions}
+                      onClick={() => handleSaveAccessPermissions(true)}
+                      style={{
+                        ...smallButtonStyle,
+                        padding: "9px 14px",
+                        background: "#EFF6FF",
+                        color: "#1D4ED8",
+                      }}
+                    >
+                      <RotateCcw size={13} /> Reset to Role Default
+                    </LoaderButton>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setAccessModalUser(null)}
+                    style={{ ...secondaryButtonStyle, padding: "9px 16px" }}
+                  >
+                    Close
+                  </button>
+                  {!targetIsFullAdmin && (
+                    <LoaderButton
+                      loading={savingPermissions}
+                      onClick={() => handleSaveAccessPermissions(false)}
+                      variant="primary"
+                    >
+                      Save Access Permissions
+                    </LoaderButton>
+                  )}
+                </div>
+              </div>
+            </div>
+          </div>
+        );
+      })()}
     </div>
   );
 }

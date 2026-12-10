@@ -11,6 +11,11 @@ export interface AdminUser {
   name?: string;
   displayName?: string;
   role?: string;
+  supportType?: string;
+  permissions?: string[];
+  permissionsConfigured?: boolean;
+  effectivePermissions?: string[];
+  adminPanelAccess?: boolean;
 }
 
 type AuthContextType = {
@@ -53,7 +58,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = async (email: string, password: string) => {
     try {
-      const allowedEmails = [
+      const legacyAllowedEmails = [
         "modibboakheem@gmail.com",
         "hafeezabubakar15@gmail.com",
         "director@360.com",
@@ -63,9 +68,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         "reception@gmail.com",
         "kitchen@gmail.com",
       ];
-      if (!allowedEmails.includes(email.toLowerCase())) {
-        throw new Error("Unauthorized: Only admin and management can access this dashboard");
-      }
+      const adminRoles = [
+        "admin",
+        "super_admin",
+        "director",
+        "general_manager",
+        "manager",
+        "management",
+      ];
 
       const { account } = getClients();
 
@@ -75,8 +85,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       // Login via Express backend
       await account.createEmailSession(email, password);
 
-      // Verify user
-      const currentUser = await account.get();
+      // Verify user role & permissions from backend
+      const currentUser: AdminUser = await account.get();
+      const role = String(currentUser?.role || "").toLowerCase();
+      const isAuthorized =
+        adminRoles.includes(role) ||
+        Boolean(currentUser?.adminPanelAccess) ||
+        legacyAllowedEmails.includes(email.toLowerCase());
+
+      if (!isAuthorized) {
+        await account.deleteSession("current");
+        throw new Error(
+          "Unauthorized: Only admin, management, or staff granted Admin Dashboard access can sign in here."
+        );
+      }
+
       setUser(currentUser);
 
       router.push("/");
