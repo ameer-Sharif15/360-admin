@@ -476,7 +476,6 @@ export default function AccessControlPage() {
 
   const assignableStaff = useMemo(() => {
     return users
-      .filter((u) => !isFullAdmin(u))
       .filter((u) => {
         if (!assignSearch.trim()) return true;
         const q = assignSearch.toLowerCase();
@@ -797,10 +796,10 @@ export default function AccessControlPage() {
                           flexShrink: 0,
                           fontSize: 11,
                           fontWeight: 800,
-                          color: full ? "#2563EB" : "#059669",
+                          color: full && !u.permissionsConfigured ? "#2563EB" : "#059669",
                         }}
                       >
-                        {full ? "FULL" : `${effCount}/${ALL_PERMISSION_KEYS.length}`}
+                        {`${effCount}/${ALL_PERMISSION_KEYS.length}`}
                       </div>
                     </div>
                   );
@@ -846,8 +845,7 @@ export default function AccessControlPage() {
                     </p>
                   </div>
 
-                  {!isFullAdmin(selectedUser) && (
-                    <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+                  <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
                       <button
                         onClick={() => {
                           setDraftPermissions(new Set(ALL_PERMISSION_KEYS));
@@ -906,29 +904,9 @@ export default function AccessControlPage() {
                         <Save size={14} /> {savingUser ? "Saving..." : "Save Permissions"}
                       </button>
                     </div>
-                  )}
                 </div>
 
-                {isFullAdmin(selectedUser) ? (
-                  <div
-                    style={{
-                      padding: 18,
-                      borderRadius: 12,
-                      background: "#EFF6FF",
-                      border: "1px solid #BFDBFE",
-                      color: "#1E40AF",
-                      display: "flex",
-                      alignItems: "center",
-                      gap: 12,
-                      fontSize: 13.5,
-                      fontWeight: 600,
-                    }}
-                  >
-                    <Lock size={20} />
-                    Full Admin / Super Admin accounts always retain all system permissions to prevent accidental lockout. You can freely customize General Manager, Director, Manager, Support, Seller, and Staff accounts.
-                  </div>
-                ) : (
-                  <>
+                <>
                     {/* Quick Apply Custom Role + Admin Panel Login Toggle */}
                     <div
                       style={{
@@ -1119,7 +1097,6 @@ export default function AccessControlPage() {
                       })}
                     </div>
                   </>
-                )}
               </div>
             )}
           </div>

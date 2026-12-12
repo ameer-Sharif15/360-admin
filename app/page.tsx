@@ -140,30 +140,70 @@ export default function Home() {
     <div style={{ display: "grid", gap: 24 }}>
       {error && <p style={{ color: "red", background: "#fee2e2", padding: 12, borderRadius: 8 }}>{error}</p>}
       
-      {/* Stats Grid — strictly filtered by ticked permissions */}
+      {/* Stats Grid — strictly filtered by ticked permissions; every card opens its section */}
       <div style={{ display: "grid", gap: 20, gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
         {canViewAnalytics && (
-          <StatCard title="Total Revenue" value={`₦${stats.revenue.toLocaleString()}`} color="#10B981" />
+          <StatCard
+            title="Total Revenue"
+            value={`₦${stats.revenue.toLocaleString()}`}
+            color="#10B981"
+            href="/orders"
+            subtitle="View revenue & orders →"
+          />
         )}
         {canViewUsers && (
-          <StatCard title="Total Users" value={stats.users} color="#3B82F6" />
+          <StatCard
+            title="Total Users"
+            value={stats.users}
+            color="#3B82F6"
+            href="/users"
+            subtitle="View all users →"
+          />
         )}
         {canViewOrders && (
-          <StatCard title="Total Orders" value={stats.orders} color="#F59E0B" />
+          <StatCard
+            title="Total Orders"
+            value={stats.orders}
+            color="#F59E0B"
+            href="/orders"
+            subtitle="Manage all orders →"
+          />
         )}
         {canViewMinimart && (
-          <StatCard title="Minimart Orders" value={stats.minimartOrders} color="#8B5CF6" />
+          <StatCard
+            title="Minimart Orders"
+            value={stats.minimartOrders}
+            color="#8B5CF6"
+            href="/minimart"
+            subtitle="Open Minimart →"
+          />
         )}
         {canManageRooms && (
-          <StatCard title="Active Rooms" value={stats.rooms} color="#EF4444" />
+          <StatCard
+            title="Active Rooms"
+            value={stats.rooms}
+            color="#EF4444"
+            href="/rooms"
+            subtitle="Manage rooms →"
+          />
         )}
         {canManageServices && (
-          <StatCard title="Total Services" value={stats.services} color="#6366F1" />
+          <StatCard
+            title="Total Services"
+            value={stats.services}
+            color="#6366F1"
+            href="/services"
+            subtitle="Manage services →"
+          />
         )}
         {canManageAttendance && (
-          <Link href="/attendance" style={{ textDecoration: "none" }}>
-            <StatCard title="Attendance Logs (Open Scanner →)" value={stats.attendanceRecords} color="#0EA5E9" />
-          </Link>
+          <StatCard
+            title="Attendance Logs"
+            value={stats.attendanceRecords}
+            color="#0EA5E9"
+            href="/attendance"
+            subtitle="Open scanner & logs →"
+          />
         )}
       </div>
 
@@ -182,19 +222,67 @@ export default function Home() {
   );
 }
 
-function StatCard({ title, value, color }: { title: string; value: string | number; color: string }) {
-  return (
-    <div style={{ 
-      background: "#fff", 
-      padding: 24, 
-      borderRadius: 16, 
-      boxShadow: "0 4px 20px rgba(0,0,0,0.05)",
-      borderLeft: `6px solid ${color}`
-    }}>
-      <p style={{ margin: "0 0 8px", color: "#666", fontSize: 14, fontWeight: 500 }}>{title}</p>
-      <h3 style={{ margin: 0, fontSize: 28, fontWeight: 800, color: "#1E1E1E" }}>{value}</h3>
+function StatCard({
+  title,
+  value,
+  color,
+  href,
+  subtitle,
+}: {
+  title: string;
+  value: string | number;
+  color: string;
+  href?: string;
+  subtitle?: string;
+}) {
+  const card = (
+    <div
+      style={{
+        background: "#fff",
+        padding: 24,
+        borderRadius: 16,
+        boxShadow: "0 4px 20px rgba(0,0,0,0.05)",
+        borderLeft: `6px solid ${color}`,
+        cursor: href ? "pointer" : "default",
+        transition: "transform 0.18s ease, box-shadow 0.18s ease",
+        height: "100%",
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "space-between",
+      }}
+      onMouseOver={(e) => {
+        if (href) {
+          e.currentTarget.style.transform = "translateY(-3px)";
+          e.currentTarget.style.boxShadow = "0 10px 28px rgba(15,23,42,0.1)";
+        }
+      }}
+      onMouseOut={(e) => {
+        if (href) {
+          e.currentTarget.style.transform = "translateY(0)";
+          e.currentTarget.style.boxShadow = "0 4px 20px rgba(0,0,0,0.05)";
+        }
+      }}
+    >
+      <div>
+        <p style={{ margin: "0 0 8px", color: "#64748B", fontSize: 14, fontWeight: 600 }}>{title}</p>
+        <h3 style={{ margin: 0, fontSize: 28, fontWeight: 800, color: "#0F172A" }}>{value}</h3>
+      </div>
+      {subtitle && (
+        <div style={{ marginTop: 12, fontSize: 12, fontWeight: 700, color }}>
+          {subtitle}
+        </div>
+      )}
     </div>
   );
+
+  if (href) {
+    return (
+      <Link href={href} style={{ textDecoration: "none", display: "block" }}>
+        {card}
+      </Link>
+    );
+  }
+  return card;
 }
 
 function ExportButton({ label, onClick }: { label: string; onClick: () => void }) {

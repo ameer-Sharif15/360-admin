@@ -306,18 +306,18 @@ export function getDefaultPermissionsForUser(user: any): string[] {
 
 export function getEffectivePermissions(user: any): string[] {
   if (!user) return [];
-  if (isFullAdmin(user)) return [...ALL_PERMISSION_KEYS];
-  if (Array.isArray(user.effectivePermissions)) return user.effectivePermissions;
   if (user.permissionsConfigured === true) {
     return Array.isArray(user.permissions) ? user.permissions : [];
   }
+  if (Array.isArray(user.effectivePermissions)) return user.effectivePermissions;
+  if (isFullAdmin(user)) return [...ALL_PERMISSION_KEYS];
   return getDefaultPermissionsForUser(user);
 }
 
 export function hasAnyPermission(user: any, ...keys: string[]): boolean {
   if (!user) return false;
-  if (isFullAdmin(user)) return true;
   if (keys.length === 0) return true;
+  if (user.permissionsConfigured !== true && isFullAdmin(user)) return true;
   const effective = getEffectivePermissions(user);
   return keys.some((k) => effective.includes(k));
 }
