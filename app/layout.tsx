@@ -241,42 +241,45 @@ function ProtectedLayout({ children }: { children: React.ReactNode }) {
     <div style={{ minHeight: '100vh', background: 'var(--bg-main)' }}>
       {/* ── Mobile Header Bar (Screen < 1024px) ── */}
       <header className="admin-mobile-header">
-        <button
-          onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-          aria-label="Toggle menu"
-          className="admin-hamburger-btn"
-        >
-          {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
-        </button>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+          <button
+            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            aria-label="Toggle menu"
+            className="admin-hamburger-btn"
+          >
+            {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
+          </button>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-          <img
-            src="/logo.png"
-            alt="360 Logo"
-            style={{ width: 28, height: 28, objectFit: 'contain' }}
-            onError={(e: any) => { e.currentTarget.style.display = 'none'; }}
-          />
-          <span style={{ fontWeight: 800, fontSize: 16, color: '#fff', letterSpacing: '-0.3px' }}>
-            360 <span style={{ color: '#FF7F50' }}>Admin</span>
-          </span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+            <img
+              src="/logo.png"
+              alt="360 Logo"
+              style={{ width: 26, height: 26, objectFit: 'contain', flexShrink: 0 }}
+              onError={(e: any) => { e.currentTarget.style.display = 'none'; }}
+            />
+            <span style={{ fontWeight: 800, fontSize: 15, color: '#fff', letterSpacing: '-0.3px', whiteSpace: 'nowrap' }}>
+              360 <span style={{ color: '#FF7F50' }}>Admin</span>
+            </span>
+          </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0, flexShrink: 0 }}>
           {unreadCommCount > 0 && (
             <Link
               href="/communication"
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: 5,
+                gap: 4,
                 background: '#EF4444',
                 color: '#fff',
-                padding: '4px 9px',
+                padding: '4px 8px',
                 borderRadius: 999,
-                fontSize: 11.5,
+                fontSize: 11,
                 fontWeight: 800,
                 textDecoration: 'none',
                 boxShadow: '0 2px 8px rgba(239, 68, 68, 0.45)',
+                flexShrink: 0,
               }}
               title={`${unreadCommCount} unread communication message${unreadCommCount === 1 ? '' : 's'}`}
             >
@@ -285,8 +288,10 @@ function ProtectedLayout({ children }: { children: React.ReactNode }) {
             </Link>
           )}
           <span className="admin-active-badge">
-            {ActiveIcon && <ActiveIcon size={13} style={{ marginRight: 4 }} />}
-            {activeLink?.name || 'Admin'}
+            {ActiveIcon && <ActiveIcon size={12} style={{ marginRight: 4, flexShrink: 0 }} />}
+            <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              {activeLink?.name || 'Admin'}
+            </span>
           </span>
         </div>
       </header>
@@ -556,17 +561,26 @@ function ProtectedLayout({ children }: { children: React.ReactNode }) {
 
         .admin-main-content {
           margin-left: 260px;
-          padding: 32px 36px;
+          padding: 24px 32px;
           min-height: 100vh;
+          min-width: 0;
+          width: calc(100% - 260px);
           transition: margin-left 0.25s ease;
         }
 
+        .admin-page-container {
+          width: 100%;
+          min-width: 0;
+        }
+
         .admin-desktop-header {
-          margin-bottom: 28px;
+          margin-bottom: 24px;
           display: flex;
+          flex-wrap: wrap;
           justify-content: space-between;
           align-items: center;
-          padding-bottom: 20px;
+          gap: 14px;
+          padding-bottom: 18px;
           border-bottom: 1.5px solid var(--border);
         }
 
@@ -578,9 +592,15 @@ function ProtectedLayout({ children }: { children: React.ReactNode }) {
           display: none;
         }
 
+        @media (max-width: 1280px) {
+          .admin-main-content {
+            padding: 20px 22px;
+          }
+        }
+
         @media (max-width: 1023px) {
           .admin-sidebar {
-            width: 280px;
+            width: min(285px, 84vw);
             transform: translateX(-100%);
             box-shadow: 0 0 40px rgba(0,0,0,0.5);
           }
@@ -602,8 +622,9 @@ function ProtectedLayout({ children }: { children: React.ReactNode }) {
             display: flex;
             align-items: center;
             justify-content: space-between;
+            gap: 8px;
             background: #111827;
-            padding: 12px 16px;
+            padding: 10px 14px;
             position: sticky;
             top: 0;
             z-index: 120;
@@ -614,31 +635,35 @@ function ProtectedLayout({ children }: { children: React.ReactNode }) {
             background: #1F2937;
             border: 1px solid #374151;
             color: #fff;
-            width: 38px;
-            height: 38px;
+            width: 36px;
+            height: 36px;
             border-radius: 8px;
             display: flex;
             align-items: center;
             justify-content: center;
             font-size: 20px;
             cursor: pointer;
+            flex-shrink: 0;
           }
 
           .admin-active-badge {
             background: rgba(255, 127, 80, 0.15);
             color: #FF7F50;
             border: 1px solid rgba(255, 127, 80, 0.3);
-            font-size: 12px;
+            font-size: 11.5px;
             font-weight: 700;
-            padding: 4px 10px;
+            padding: 4px 9px;
             border-radius: 999px;
             display: inline-flex;
             align-items: center;
+            max-width: 135px;
+            overflow: hidden;
           }
 
           .admin-main-content {
             margin-left: 0 !important;
-            padding: 16px !important;
+            width: 100% !important;
+            padding: 14px !important;
           }
 
           .admin-desktop-header {

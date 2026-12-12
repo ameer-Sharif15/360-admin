@@ -489,48 +489,37 @@ export default function AccessControlPage() {
   }, [users, assignSearch]);
 
   return (
-    <div style={{ display: "grid", gap: 20, maxWidth: 1400, margin: "0 auto" }}>
+    <div className="ac-container">
       {/* Top Executive Header */}
-      <div
-        style={{
-          background: "#FFFFFF",
-          borderRadius: 18,
-          padding: "22px 26px",
-          border: "1px solid #E5E7EB",
-          display: "flex",
-          flexWrap: "wrap",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 16,
-        }}
-      >
-        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+      <div className="ac-header">
+        <div className="ac-header-title">
           <div
             style={{
-              width: 48,
-              height: 48,
-              borderRadius: 14,
+              width: 44,
+              height: 44,
+              borderRadius: 13,
               background: "linear-gradient(135deg, #DC2626 0%, #991B1B 100%)",
               color: "#FFFFFF",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
+              flexShrink: 0,
               boxShadow: "0 8px 20px rgba(220, 38, 38, 0.25)",
             }}
           >
-            <ShieldCheck size={24} />
+            <ShieldCheck size={22} />
           </div>
-          <div>
-            <h1 style={{ margin: 0, fontSize: 22, fontWeight: 800, color: "#0F172A" }}>
+          <div style={{ minWidth: 0 }}>
+            <h1 style={{ margin: 0, fontSize: 20, fontWeight: 800, color: "#0F172A" }}>
               Permission Access Control
             </h1>
-            <p style={{ margin: "3px 0 0", fontSize: 13, color: "#64748B" }}>
+            <p style={{ margin: "3px 0 0", fontSize: 12.5, color: "#64748B", lineHeight: 1.4 }}>
               Manage tick-box feature access for Management, General Manager & Staff only — ordinary customers are hidden.
             </p>
           </div>
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+        <div className="ac-header-actions">
           <button
             onClick={loadData}
             style={{
@@ -604,7 +593,7 @@ export default function AccessControlPage() {
       )}
 
       {/* Mode Switcher Tabs */}
-      <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+      <div className="ac-tabs">
         <button
           onClick={() => setActiveTab("users")}
           style={{
@@ -659,24 +648,10 @@ export default function AccessControlPage() {
         </div>
       ) : activeTab === "users" ? (
         /* ─── TAB 1: MANAGEMENT & STAFF TICK-BOX PERMISSION MATRIX ─── */
-        <div
-          style={{
-            display: "grid",
-            gridTemplateColumns: "minmax(290px, 370px) 1fr",
-            gap: 20,
-            alignItems: "start",
-          }}
-        >
-          {/* Left Column: Filtered Management & Staff Directory */}
-          <div
-            style={{
-              background: "#FFFFFF",
-              borderRadius: 16,
-              border: "1px solid #E5E7EB",
-              overflow: "hidden",
-            }}
-          >
-            <div style={{ padding: 14, borderBottom: "1px solid #F1F5F9" }}>
+        <div className="ac-split-layout">
+          {/* Left Column: Fixed/Sticky Filtered Management & Staff Directory */}
+          <div className="ac-staff-sidebar">
+            <div style={{ padding: 14, borderBottom: "1px solid #F1F5F9", flexShrink: 0 }}>
               <div style={{ position: "relative", marginBottom: 10 }}>
                 <Search
                   size={15}
@@ -734,7 +709,7 @@ export default function AccessControlPage() {
               </div>
             </div>
 
-            <div style={{ maxHeight: 680, overflowY: "auto" }}>
+            <div className="ac-staff-list">
               {filteredUsers.length === 0 ? (
                 <div style={{ padding: 28, textAlign: "center", color: "#94A3B8", fontSize: 13 }}>
                   No management or staff accounts match your filter.
@@ -834,33 +809,16 @@ export default function AccessControlPage() {
             </div>
           </div>
 
-          {/* Right Column: Selected Staff Tick-Box Editor */}
-          <div
-            style={{
-              background: "#FFFFFF",
-              borderRadius: 16,
-              border: "1px solid #E5E7EB",
-              padding: 22,
-            }}
-          >
+          {/* Right Column: Independently Scrollable Selected Staff Tick-Box Editor */}
+          <div className="ac-editor-panel">
             {!selectedUser ? (
               <div style={{ padding: 48, textAlign: "center", color: "#94A3B8" }}>
                 Select a management or staff member on the left to configure their tick-box access.
               </div>
             ) : (
               <div style={{ display: "grid", gap: 18 }}>
-                {/* Selected User Header */}
-                <div
-                  style={{
-                    display: "flex",
-                    flexWrap: "wrap",
-                    justifyContent: "space-between",
-                    alignItems: "center",
-                    gap: 12,
-                    paddingBottom: 16,
-                    borderBottom: "1px solid #F1F5F9",
-                  }}
-                >
+                {/* Selected User Header (Sticky inside scrollable panel) */}
+                <div className="ac-editor-sticky-header">
                   <div>
                     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
                       <h2 style={{ margin: 0, fontSize: 19, fontWeight: 800, color: "#0F172A" }}>
@@ -1101,14 +1059,7 @@ export default function AccessControlPage() {
                               </button>
                             </div>
 
-                            <div
-                              style={{
-                                padding: 12,
-                                display: "grid",
-                                gridTemplateColumns: "repeat(auto-fill, minmax(260px, 1fr))",
-                                gap: 10,
-                              }}
-                            >
+                            <div className="ac-perm-grid">
                               {perms.map((perm) => {
                                 const checked = draftPermissions.has(perm.key);
                                 return (
@@ -1821,6 +1772,180 @@ export default function AccessControlPage() {
           </div>
         </div>
       )}
+
+      <style jsx>{`
+        .ac-container {
+          display: grid;
+          gap: 18px;
+          max-width: 1440px;
+          margin: 0 auto;
+          min-width: 0;
+        }
+
+        .ac-header {
+          background: #ffffff;
+          border-radius: 18px;
+          padding: 20px 24px;
+          border: 1px solid #e5e7eb;
+          display: flex;
+          flex-wrap: wrap;
+          align-items: center;
+          justify-content: space-between;
+          gap: 14px;
+        }
+
+        .ac-header-title {
+          display: flex;
+          align-items: center;
+          gap: 14px;
+          min-width: 0;
+          flex: 1 1 280px;
+        }
+
+        .ac-header-actions {
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          flex-wrap: wrap;
+        }
+
+        .ac-tabs {
+          display: flex;
+          gap: 10px;
+          flex-wrap: wrap;
+        }
+
+        .ac-split-layout {
+          display: grid;
+          grid-template-columns: 340px minmax(0, 1fr);
+          gap: 20px;
+          align-items: start;
+        }
+
+        .ac-staff-sidebar {
+          background: #ffffff;
+          border-radius: 16px;
+          border: 1px solid #e5e7eb;
+          overflow: hidden;
+          position: sticky;
+          top: 16px;
+          height: calc(100vh - 150px);
+          min-height: 460px;
+          display: flex;
+          flex-direction: column;
+        }
+
+        .ac-staff-list {
+          flex: 1;
+          overflow-y: auto;
+          overscroll-behavior: contain;
+        }
+
+        .ac-editor-panel {
+          background: #ffffff;
+          border-radius: 16px;
+          border: 1px solid #e5e7eb;
+          padding: 0 22px 22px;
+          max-height: calc(100vh - 150px);
+          overflow-y: auto;
+          overscroll-behavior: contain;
+          min-width: 0;
+        }
+
+        .ac-editor-sticky-header {
+          position: sticky;
+          top: 0;
+          z-index: 10;
+          background: #ffffff;
+          padding: 20px 0 16px;
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: space-between;
+          align-items: center;
+          gap: 12px;
+          border-bottom: 1px solid #f1f5f9;
+        }
+
+        .ac-perm-grid {
+          padding: 12px;
+          display: grid;
+          grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+          gap: 10px;
+        }
+
+        @media (max-width: 1180px) {
+          .ac-split-layout {
+            grid-template-columns: 290px minmax(0, 1fr);
+            gap: 16px;
+          }
+        }
+
+        @media (max-width: 1023px) {
+          .ac-header {
+            padding: 16px;
+            border-radius: 14px;
+          }
+
+          .ac-header-actions {
+            width: 100%;
+          }
+
+          .ac-header-actions > button {
+            flex: 1 1 auto;
+            justify-content: center;
+          }
+
+          .ac-tabs {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+          }
+
+          .ac-tabs > button {
+            justify-content: center;
+            padding: 10px 12px !important;
+            font-size: 12.5px !important;
+          }
+
+          .ac-split-layout {
+            grid-template-columns: 1fr;
+            gap: 16px;
+          }
+
+          .ac-staff-sidebar {
+            position: static;
+            height: auto;
+            min-height: 0;
+            max-height: 320px;
+          }
+
+          .ac-staff-list {
+            max-height: 210px;
+          }
+
+          .ac-editor-panel {
+            max-height: none;
+            overflow-y: visible;
+            padding: 0 16px 18px;
+          }
+
+          .ac-editor-sticky-header {
+            position: static;
+            padding: 16px 0 14px;
+          }
+
+          .ac-perm-grid {
+            grid-template-columns: 1fr;
+            padding: 10px;
+          }
+        }
+
+        @media (max-width: 520px) {
+          .ac-tabs {
+            grid-template-columns: 1fr;
+          }
+        }
+      `}</style>
     </div>
   );
 }

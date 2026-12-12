@@ -128,4 +128,26 @@ a {
 /* Form inputs */
 input, select, textarea {
   font-family: inherit;
+  max-width: 100%;
+}
+
+html, body {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+/* Global Admin Responsive Safeguards */
+@media (max-width: 768px) {
+  .admin-page-container header {
+    flex-wrap: wrap !important;
+    gap: 10px !important;
+  }
+
+  .admin-page-container h1 {
+    font-size: 19px !important;
+  }
+
+  .admin-page-container h2 {
+    font-size: 17px !important;
+  }
 }
