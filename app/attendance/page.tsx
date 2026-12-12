@@ -20,7 +20,21 @@ import {
   Phone,
   ShieldCheck,
   MessageCircle,
+  Trash2,
+  UserPlus,
 } from "lucide-react";
+
+type WhatsAppScanner = {
+  $id?: string;
+  _id: string;
+  name: string;
+  phone: string;
+  department?: string;
+  staffId?: string;
+  active: boolean;
+  assignedBy?: { name?: string; email?: string };
+  createdAt?: string;
+};
 
 type AttendanceActor = {
   userId?: string;
@@ -136,6 +150,102 @@ export default function AttendancePage() {
     staffName?: string;
     action?: string;
   } | null>(null);
+
+  // WhatsApp Attendance Scanners State
+  const [waScanners, setWaScanners] = useState<WhatsAppScanner[]>([]);
+  const [showWaModal, setShowWaModal] = useState(false);
+  const [loadingScanners, setLoadingScanners] = useState(false);
+  const [savingScanner, setSavingScanner] = useState(false);
+  const [waSelectedStaffId, setWaSelectedStaffId] = useState("");
+  const [waName, setWaName] = useState("");
+  const [waPhone, setWaPhone] = useState("");
+  const [waDept, setWaDept] = useState("Attendance Desk");
+
+  const fetchWaScanners = async () => {
+    setLoadingScanners(true);
+    try {
+      const res = await apiRequest("/api/attendance-scanners");
+      setWaScanners(res?.documents || []);
+    } catch (err: any) {
+      console.error("Failed to load WhatsApp scanners:", err);
+    } finally {
+      setLoadingScanners(false);
+    }
+  };
+
+  useEffect(() => {
+    fetchWaScanners();
+  }, []);
+
+  const handleSelectStaffForWa = (staffId: string) => {
+    setWaSelectedStaffId(staffId);
+    const found = staff.find((s) => (s.$id || s._id) === staffId);
+    if (found) {
+      setWaName(found.name || "");
+      setWaPhone(found.phone || "");
+      setWaDept(found.department || "Attendance Desk");
+    }
+  };
+
+  const handleAssignWaScanner = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!waName.trim() || !waPhone.trim()) {
+      setError("Please enter both staff name and WhatsApp phone number.");
+      return;
+    }
+    setSavingScanner(true);
+    try {
+      await apiRequest("/api/attendance-scanners", {
+        method: "POST",
+        body: JSON.stringify({
+          name: waName.trim(),
+          phone: waPhone.trim(),
+          department: waDept.trim() || "Attendance Desk",
+          staffId: waSelectedStaffId || undefined,
+        }),
+      });
+      setSuccessMsg(`${waName.trim()} assigned for 1-tap WhatsApp Attendance Scanning.`);
+      setWaSelectedStaffId("");
+      setWaName("");
+      setWaPhone("");
+      setWaDept("Attendance Desk");
+      await fetchWaScanners();
+    } catch (err: any) {
+      setError(err?.message || "Failed to assign WhatsApp scanner.");
+    } finally {
+      setSavingScanner(false);
+    }
+  };
+
+  const handleToggleWaScanner = async (scanner: WhatsAppScanner) => {
+    try {
+      await apiRequest(`/api/attendance-scanners/${scanner._id || scanner.$id}`, {
+        method: "PATCH",
+        body: JSON.stringify({ active: !scanner.active }),
+      });
+      setSuccessMsg(
+        `${scanner.name} ${!scanner.active ? "activated" : "paused"} for WhatsApp scanning.`
+      );
+      await fetchWaScanners();
+    } catch (err: any) {
+      setError(err?.message || "Failed to update scanner status.");
+    }
+  };
+
+  const handleRemoveWaScanner = async (scanner: WhatsAppScanner) => {
+    if (!confirm(`Remove ${scanner.name} (${scanner.phone}) from WhatsApp Attendance Scanners?`)) {
+      return;
+    }
+    try {
+      await apiRequest(`/api/attendance-scanners/${scanner._id || scanner.$id}`, {
+        method: "DELETE",
+      });
+      setSuccessMsg(`${scanner.name} removed from WhatsApp scanners.`);
+      await fetchWaScanners();
+    } catch (err: any) {
+      setError(err?.message || "Failed to remove scanner.");
+    }
+  };
 
   const clientBundle = useMemo(() => {
     try {
@@ -610,7 +720,26 @@ export default function AttendancePage() {
           </button>
         </div>
 
-        <div style={{ display: "flex", gap: 10 }}>
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+          <button
+            onClick={() => {
+              setShowWaModal(true);
+              fetchWaScanners();
+            }}
+            style={{
+              ...buttonStyle,
+              background: "linear-gradient(135deg, #16A34A 0%, #15803D 100%)",
+              color: "#fff",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 7,
+              boxShadow: "0 4px 12px rgba(22,163,74,0.28)",
+            }}
+          >
+            <MessageCircle size={16} />
+            WhatsApp Scanners ({waScanners.filter((s) => s.active).length})
+          </button>
+
           <button
             onClick={() => {
               setShowScannerModal(true);
@@ -1168,6 +1297,272 @@ export default function AttendancePage() {
                 </div>
               </div>
             )}
+          </div>
+        </div>
+      )}
+
+      {/* WhatsApp Attendance Scanners Assignment Modal */}
+      {showWaModal && (
+        <div
+          style={{
+            position: "fixed",
+            inset: 0,
+            background: "rgba(15, 23, 42, 0.72)",
+            backdropFilter: "blur(4px)",
+            zIndex: 9999,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: 16,
+          }}
+        >
+          <div
+            style={{
+              background: "#FFFFFF",
+              borderRadius: 20,
+              maxWidth: 620,
+              width: "100%",
+              maxHeight: "90vh",
+              overflowY: "auto",
+              padding: 24,
+              boxShadow: "0 25px 50px -12px rgba(0, 0, 0, 0.25)",
+              border: "1px solid #E2E8F0",
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <div
+                  style={{
+                    width: 40,
+                    height: 40,
+                    borderRadius: 12,
+                    background: "#DCFCE7",
+                    color: "#15803D",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  <MessageCircle size={22} />
+                </div>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: 18, fontWeight: 900, color: "#0F172A" }}>
+                    WhatsApp Attendance Scanners
+                  </h3>
+                  <p style={{ margin: "2px 0 0", fontSize: 12, color: "#64748B" }}>
+                    Assigned staff text &ldquo;Hi&rdquo; to the 360 WhatsApp Bot to open the 1-tap QR camera scanner
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setShowWaModal(false)}
+                style={{
+                  background: "#F1F5F9",
+                  border: "none",
+                  borderRadius: "50%",
+                  width: 32,
+                  height: 32,
+                  cursor: "pointer",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <X size={18} color="#64748B" />
+              </button>
+            </div>
+
+            <form
+              onSubmit={handleAssignWaScanner}
+              style={{
+                background: "#F8FAFC",
+                border: "1px solid #E2E8F0",
+                borderRadius: 14,
+                padding: 16,
+                marginBottom: 18,
+                display: "flex",
+                flexDirection: "column",
+                gap: 12,
+              }}
+            >
+              <div style={{ fontSize: 13, fontWeight: 800, color: "#0F172A", display: "flex", alignItems: "center", gap: 6 }}>
+                <UserPlus size={15} color="#16A34A" /> Assign Staff / WhatsApp Number
+              </div>
+
+              <label style={labelColStyle}>
+                Pick Existing Staff (Optional — auto-fills fields below)
+                <select
+                  value={waSelectedStaffId}
+                  onChange={(e) => handleSelectStaffForWa(e.target.value)}
+                  style={inputStyle}
+                >
+                  <option value="">-- Enter manually or select staff --</option>
+                  {staff.map((s) => (
+                    <option key={s.$id || s._id} value={s.$id || s._id}>
+                      {s.name} {s.department ? `(${s.department})` : ""} {s.phone ? `— ${s.phone}` : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                <label style={labelColStyle}>
+                  Officer Name *
+                  <input
+                    type="text"
+                    required
+                    value={waName}
+                    onChange={(e) => setWaName(e.target.value)}
+                    placeholder="e.g. Musa Ibrahim"
+                    style={inputStyle}
+                  />
+                </label>
+                <label style={labelColStyle}>
+                  WhatsApp Phone Number *
+                  <input
+                    type="tel"
+                    required
+                    value={waPhone}
+                    onChange={(e) => setWaPhone(e.target.value)}
+                    placeholder="e.g. 08031234567 or +234..."
+                    style={inputStyle}
+                  />
+                </label>
+              </div>
+
+              <div style={{ display: "flex", gap: 10, alignItems: "flex-end" }}>
+                <label style={{ ...labelColStyle, flex: 1 }}>
+                  Department / Post
+                  <input
+                    type="text"
+                    value={waDept}
+                    onChange={(e) => setWaDept(e.target.value)}
+                    placeholder="e.g. Main Gate / HR Desk"
+                    style={inputStyle}
+                  />
+                </label>
+                <button
+                  type="submit"
+                  disabled={savingScanner}
+                  style={{
+                    ...buttonStyle,
+                    background: "#16A34A",
+                    color: "#fff",
+                    whiteSpace: "nowrap",
+                    height: 36,
+                    opacity: savingScanner ? 0.65 : 1,
+                  }}
+                >
+                  {savingScanner ? "Assigning..." : "Assign Scanner"}
+                </button>
+              </div>
+            </form>
+
+            <div>
+              <div style={{ fontSize: 12, fontWeight: 800, color: "#475569", textTransform: "uppercase", letterSpacing: 0.5, marginBottom: 10 }}>
+                Authorized WhatsApp Scanners ({waScanners.length})
+              </div>
+
+              {loadingScanners ? (
+                <div style={{ textAlign: "center", padding: 20, color: "#64748B", fontSize: 13 }}>
+                  Loading scanners...
+                </div>
+              ) : waScanners.length === 0 ? (
+                <div
+                  style={{
+                    textAlign: "center",
+                    padding: 24,
+                    borderRadius: 12,
+                    border: "1px dashed #CBD5E1",
+                    color: "#64748B",
+                    fontSize: 13,
+                  }}
+                >
+                  No WhatsApp scanners assigned yet. Add a staff number above to enable 1-tap WhatsApp QR attendance scanning.
+                </div>
+              ) : (
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  {waScanners.map((sc) => (
+                    <div
+                      key={sc._id || sc.$id}
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "space-between",
+                        gap: 12,
+                        padding: "12px 14px",
+                        borderRadius: 12,
+                        background: sc.active ? "#F0FDF4" : "#F8FAFC",
+                        border: `1px solid ${sc.active ? "#BBF7D0" : "#E2E8F0"}`,
+                      }}
+                    >
+                      <div style={{ minWidth: 0 }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                          <span style={{ fontWeight: 800, fontSize: 14, color: "#0F172A" }}>
+                            {sc.name}
+                          </span>
+                          <span
+                            style={{
+                              fontSize: 10,
+                              fontWeight: 800,
+                              padding: "2px 7px",
+                              borderRadius: 999,
+                              background: sc.active ? "#16A34A" : "#94A3B8",
+                              color: "#fff",
+                            }}
+                          >
+                            {sc.active ? "ACTIVE" : "PAUSED"}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: 12, color: "#475569", marginTop: 2, display: "flex", alignItems: "center", gap: 10 }}>
+                          <span style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                            <Phone size={12} /> {sc.phone}
+                          </span>
+                          {sc.department && <span>• {sc.department}</span>}
+                        </div>
+                      </div>
+
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, flexShrink: 0 }}>
+                        <button
+                          type="button"
+                          onClick={() => handleToggleWaScanner(sc)}
+                          style={{
+                            padding: "6px 12px",
+                            borderRadius: 8,
+                            border: "1px solid #CBD5E1",
+                            background: "#FFFFFF",
+                            color: sc.active ? "#B45309" : "#15803D",
+                            fontSize: 12,
+                            fontWeight: 700,
+                            cursor: "pointer",
+                          }}
+                        >
+                          {sc.active ? "Pause" : "Activate"}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleRemoveWaScanner(sc)}
+                          title="Remove scanner"
+                          style={{
+                            padding: 7,
+                            borderRadius: 8,
+                            border: "1px solid #FECACA",
+                            background: "#FEF2F2",
+                            color: "#DC2626",
+                            cursor: "pointer",
+                            display: "inline-flex",
+                            alignItems: "center",
+                            justifyContent: "center",
+                          }}
+                        >
+                          <Trash2 size={14} />
+                        </button>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       )}

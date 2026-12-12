@@ -324,6 +324,7 @@ export function hasAnyPermission(user: any, ...keys: string[]): boolean {
 
 export const ADMIN_ROUTE_PERMISSIONS: Record<string, string[]> = {
   '/': ['analytics:view', 'orders:view_rooms', 'orders:view_kitchen', 'orders:view_services', 'orders:view_minimart'],
+  '/access-control': ['users:manage'],
   '/users': ['users:manage'],
   '/staffs': ['staff:manage', 'staff:requests', 'payroll:manage'],
   '/gym': ['gym:manage', 'gym:activate'],

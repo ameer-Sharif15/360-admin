@@ -5,6 +5,7 @@ import { useParams, useSearchParams, usePathname } from "next/navigation";
 import { getClients } from "../../../../lib/appwrite";
 import { API_BASE_URL, apiRequest } from "../../../../lib/api";
 import { useAuth } from "../../../../lib/auth-context";
+import { hasAnyPermission } from "../../../../lib/permissions";
 import {
   ShieldCheck,
   CheckCircle2,
@@ -49,8 +50,9 @@ function StaffQrVerifyAndAttendInner() {
   const [loginError, setLoginError] = useState<string | null>(null);
 
   const activeUser = localManagerUser || user;
-  const userRole = String(activeUser?.role || "").toLowerCase().trim();
-  const isManagement = Boolean(activeUser && MANAGEMENT_ROLES.includes(userRole));
+  const isManagement = Boolean(
+    activeUser && hasAnyPermission(activeUser, "attendance:manage")
+  );
 
   useEffect(() => {
     const updateClock = () => {

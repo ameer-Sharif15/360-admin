@@ -24,10 +24,12 @@ import {
   X,
   MessageSquare,
   Dumbbell,
+  ShieldCheck,
 } from 'lucide-react';
 
 const navLinks = [
   { name: 'Dashboard', href: '/', icon: LayoutDashboard },
+  { name: 'Access Control', href: '/access-control', icon: ShieldCheck },
   { name: 'Users', href: '/users', icon: Users },
   { name: 'Staffs', href: '/staffs', icon: IdCard },
   { name: 'Gym', href: '/gym', icon: Dumbbell },
@@ -164,6 +166,24 @@ function ProtectedLayout({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     setMobileMenuOpen(false);
   }, [pathname]);
+
+  // If user logs in and lacks access to '/', automatically redirect to their first permitted tab (e.g. /attendance)
+  useEffect(() => {
+    if (loading || !user || isPublicRoute) return;
+    if (pathname === '/') {
+      const homePerms = ADMIN_ROUTE_PERMISSIONS['/'] || [];
+      const canAccessHome = homePerms.length === 0 || hasAnyPermission(user, ...homePerms);
+      if (!canAccessHome) {
+        const firstAllowed = navLinks.find((link) => {
+          const req = ADMIN_ROUTE_PERMISSIONS[link.href];
+          return !req || req.length === 0 || hasAnyPermission(user, ...req);
+        });
+        if (firstAllowed && firstAllowed.href !== '/') {
+          router.replace(firstAllowed.href);
+        }
+      }
+    }
+  }, [user, loading, pathname, isPublicRoute, router]);
 
   // Show login page or public staff form without layout
   if (isPublicRoute) {
@@ -511,7 +531,7 @@ function ProtectedLayout({ children }: { children: React.ReactNode }) {
               <p style={{ margin: 0, fontSize: 14, color: '#64748B', lineHeight: 1.5 }}>
                 Your account does not currently have permission to access{' '}
                 <strong>{activeLink?.name || pathname}</strong>. Contact an Admin to enable this
-                access from <strong>Users → Access Control</strong>.
+                access from <strong>Access Control</strong>.
               </p>
             </div>
           )}

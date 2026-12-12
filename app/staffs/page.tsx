@@ -504,7 +504,7 @@ export default function StaffsPage() {
     'domain' | 'vercel' | 'localhost_admin' | 'localhost_webapp' | 'custom'
   >('domain');
   const [qrBaseUrl, setQrBaseUrl] = useState<string>(
-    'https://360degreeglobal.org',
+    'https://www.360degreeglobalestate.org',
   );
   const [qrAttendPath, setQrAttendPath] =
     useState<string>('/attend/staff/{id}');
@@ -525,8 +525,21 @@ export default function StaffsPage() {
       const savedConfig = localStorage.getItem('360_qr_url_config');
       if (savedConfig) {
         const parsed = JSON.parse(savedConfig);
-        if (parsed.qrEnvPreset) setQrEnvPreset(parsed.qrEnvPreset);
-        if (parsed.qrBaseUrl) setQrBaseUrl(parsed.qrBaseUrl);
+        if (parsed.qrEnvPreset) {
+          setQrEnvPreset(
+            parsed.qrEnvPreset === 'vercel' ? 'domain' : parsed.qrEnvPreset,
+          );
+        }
+        if (parsed.qrBaseUrl) {
+          const isLegacy =
+            parsed.qrBaseUrl.includes('360live-three.vercel.app') ||
+            parsed.qrBaseUrl.includes('360degreeglobal.org');
+          setQrBaseUrl(
+            isLegacy
+              ? 'https://www.360degreeglobalestate.org'
+              : parsed.qrBaseUrl,
+          );
+        }
         if (parsed.qrAttendPath) setQrAttendPath(parsed.qrAttendPath);
         if (parsed.qrVerifyPath) setQrVerifyPath(parsed.qrVerifyPath);
         if (parsed.qrParamFlags)
@@ -576,9 +589,9 @@ export default function StaffsPage() {
     setQrEnvPreset(preset);
     let nextBase = qrBaseUrl;
     if (preset === 'domain') {
-      nextBase = 'https://360degreeglobal.org';
+      nextBase = 'https://www.360degreeglobalestate.org';
     } else if (preset === 'vercel') {
-      nextBase = 'https://360live-three.vercel.app';
+      nextBase = 'https://www.360degreeglobalestate.org';
     } else if (preset === 'localhost_admin') {
       nextBase =
         typeof window !== 'undefined' &&
@@ -595,7 +608,7 @@ export default function StaffsPage() {
   const buildStaffQrUrls = (member: StaffMember) => {
     const empId =
       member.employeeId || `360-${member.$id.slice(0, 6).toUpperCase()}`;
-    const cleanBase = (qrBaseUrl || 'https://360degreeglobal.org')
+    const cleanBase = (qrBaseUrl || 'https://www.360degreeglobalestate.org')
       .trim()
       .replace(/\/+$/, '');
 
@@ -2500,7 +2513,7 @@ export default function StaffsPage() {
           </div>
           <div className='staff-btn-row'>
             <a
-              href='https://360live-three.vercel.app/staff-form'
+              href='https://www.360degreeglobalestate.org/staff-form'
               target='_blank'
               rel='noopener noreferrer'
               style={{
@@ -2520,10 +2533,10 @@ export default function StaffsPage() {
             </a>
             <button
               onClick={() => {
-                const url = 'https://360live-three.vercel.app/staff-form';
+                const url = 'https://www.360degreeglobalestate.org/staff-form';
                 navigator.clipboard.writeText(url);
                 setSuccessMsg(
-                  'Official Staff Form link copied to clipboard! (https://360live-three.vercel.app/staff-form)',
+                  'Official Staff Form link copied to clipboard! (https://www.360degreeglobalestate.org/staff-form)',
                 );
               }}
               style={{
@@ -2965,7 +2978,7 @@ export default function StaffsPage() {
                 Email
                 <input
                   type='email'
-                  placeholder='john@360degreeglobal.org'
+                  placeholder='john@360degreeglobalestate.org'
                   value={form.email || ''}
                   onChange={(e) => setForm({ ...form, email: e.target.value })}
                   style={inp}
@@ -5693,7 +5706,7 @@ export default function StaffsPage() {
                     fontWeight: 700,
                   }}
                 >
-                  https://360live-three.vercel.app/staff-form
+                  https://www.360degreeglobalestate.org/staff-form
                 </code>
               </div>
 
@@ -5701,10 +5714,10 @@ export default function StaffsPage() {
                 <button
                   onClick={() => {
                     navigator.clipboard.writeText(
-                      'https://360live-three.vercel.app/staff-form',
+                      'https://www.360degreeglobalestate.org/staff-form',
                     );
                     setSuccessMsg(
-                      'Public link copied to clipboard! (https://360live-three.vercel.app/staff-form)',
+                      'Public link copied to clipboard! (https://www.360degreeglobalestate.org/staff-form)',
                     );
                   }}
                   style={{
@@ -5719,7 +5732,7 @@ export default function StaffsPage() {
                   <FileText size={12} /> Copy Link
                 </button>
                 <a
-                  href='https://360live-three.vercel.app/staff-form'
+                  href='https://www.360degreeglobalestate.org/staff-form'
                   target='_blank'
                   rel='noopener noreferrer'
                   style={{
@@ -6203,14 +6216,14 @@ export default function StaffsPage() {
                     fontWeight: 700,
                   }}
                 >
-                  https://360live-three.vercel.app/staff-requests
+                  https://www.360degreeglobalestate.org/staff-requests
                 </code>
               </div>
               <div style={{ display: 'flex', gap: 8 }}>
                 <button
                   onClick={() => {
                     navigator.clipboard.writeText(
-                      'https://360live-three.vercel.app/staff-requests',
+                      'https://www.360degreeglobalestate.org/staff-requests',
                     );
                     setSuccessMsg('Staff Loan & Leave Portal link copied!');
                   }}
@@ -6226,7 +6239,7 @@ export default function StaffsPage() {
                   <FileText size={12} /> Copy Portal Link
                 </button>
                 <a
-                  href='https://360live-three.vercel.app/staff-requests'
+                  href='https://www.360degreeglobalestate.org/staff-requests'
                   target='_blank'
                   rel='noopener noreferrer'
                   style={{
@@ -9207,11 +9220,11 @@ export default function StaffsPage() {
                         [
                           {
                             id: 'domain',
-                            label: '🌐 Official Domain (360degreeglobal.org)',
+                            label: '🌐 Official Domain (www.360degreeglobalestate.org)',
                           },
                           {
                             id: 'vercel',
-                            label: '▲ Vercel Link (360live-three.vercel.app)',
+                            label: '▲ Main Domain Alias (www.360degreeglobalestate.org)',
                           },
                           {
                             id: 'localhost_admin',
@@ -9281,7 +9294,7 @@ export default function StaffsPage() {
                             qrEnvPreset: 'custom',
                           });
                         }}
-                        placeholder='https://360degreeglobal.org or http://localhost:3000'
+                        placeholder='https://www.360degreeglobalestate.org or http://localhost:3000'
                         style={{
                           ...inp,
                           padding: '6px 10px',

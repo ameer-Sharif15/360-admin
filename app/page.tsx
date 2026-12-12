@@ -1,7 +1,10 @@
 "use client";
 
 import React, { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import { getClients, Query, Models } from "../lib/appwrite";
+import { useAuth } from "../lib/auth-context";
+import { hasAnyPermission } from "../lib/permissions";
 
 type Stats = {
   users: number;
@@ -14,6 +17,23 @@ type Stats = {
 };
 
 export default function Home() {
+  const { user } = useAuth();
+  const canViewAnalytics = hasAnyPermission(user, "analytics:view");
+  const canViewUsers = hasAnyPermission(user, "users:manage");
+  const canViewOrders = hasAnyPermission(
+    user,
+    "orders:view_rooms",
+    "orders:view_kitchen",
+    "orders:view_services",
+    "orders:view_minimart",
+    "orders:confirm",
+    "orders:cancel"
+  );
+  const canViewMinimart = hasAnyPermission(user, "orders:view_minimart", "kitchen:manage");
+  const canManageRooms = hasAnyPermission(user, "rooms:manage");
+  const canManageServices = hasAnyPermission(user, "services:manage");
+  const canManageAttendance = hasAnyPermission(user, "attendance:manage");
+
   const [stats, setStats] = useState<Stats>({
     users: 0,
     orders: 0,
@@ -120,14 +140,31 @@ export default function Home() {
     <div style={{ display: "grid", gap: 24 }}>
       {error && <p style={{ color: "red", background: "#fee2e2", padding: 12, borderRadius: 8 }}>{error}</p>}
       
-      {/* Stats Grid */}
+      {/* Stats Grid — strictly filtered by ticked permissions */}
       <div style={{ display: "grid", gap: 20, gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))" }}>
-        <StatCard title="Total Revenue" value={`₦${stats.revenue.toLocaleString()}`} color="#10B981" />
-        <StatCard title="Total Users" value={stats.users} color="#3B82F6" />
-        <StatCard title="Total Orders" value={stats.orders} color="#F59E0B" />
-        <StatCard title="Minimart Orders" value={stats.minimartOrders} color="#8B5CF6" />
-        <StatCard title="Active Rooms" value={stats.rooms} color="#EF4444" />
-        <StatCard title="Total Services" value={stats.services} color="#6366F1" />
+        {canViewAnalytics && (
+          <StatCard title="Total Revenue" value={`₦${stats.revenue.toLocaleString()}`} color="#10B981" />
+        )}
+        {canViewUsers && (
+          <StatCard title="Total Users" value={stats.users} color="#3B82F6" />
+        )}
+        {canViewOrders && (
+          <StatCard title="Total Orders" value={stats.orders} color="#F59E0B" />
+        )}
+        {canViewMinimart && (
+          <StatCard title="Minimart Orders" value={stats.minimartOrders} color="#8B5CF6" />
+        )}
+        {canManageRooms && (
+          <StatCard title="Active Rooms" value={stats.rooms} color="#EF4444" />
+        )}
+        {canManageServices && (
+          <StatCard title="Total Services" value={stats.services} color="#6366F1" />
+        )}
+        {canManageAttendance && (
+          <Link href="/attendance" style={{ textDecoration: "none" }}>
+            <StatCard title="Attendance Logs (Open Scanner →)" value={stats.attendanceRecords} color="#0EA5E9" />
+          </Link>
+        )}
       </div>
 
       {/* Export Section */}

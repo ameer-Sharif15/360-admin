@@ -1903,7 +1903,7 @@ export default function GymManagementPage() {
                       }}>
                         <img
                           src={`https://api.qrserver.com/v1/create-qr-code/?size=100x100&data=${encodeURIComponent(
-                            `https://360degreeglobal.org/gym?member=${cardModalMember.memberId || cardModalMember._id}`
+                            `https://www.360degreeglobalestate.org/gym?member=${cardModalMember.memberId || cardModalMember._id}`
                           )}`}
                           alt="QR Code"
                           style={{ width: "100%", height: "100%", objectFit: "contain" }}

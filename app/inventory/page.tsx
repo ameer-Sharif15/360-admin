@@ -116,7 +116,7 @@ const COMPANY = {
   name: "360 DEGREE GLOBAL ESTATE LTD.",
   address: "NSUK 2nd Gate, Behind Princess Sarah Hotel, Keffi, Nasarawa State",
   phone: "08038923692, 08136661966",
-  email: "info@360degreeglobal.org",
+  email: "support@360degreeglobalestate.org",
 };
 
 function Spinner({ size = 16, color = "#ff7f50" }: { size?: number; color?: string }) {
