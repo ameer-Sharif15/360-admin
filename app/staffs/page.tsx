@@ -46,6 +46,8 @@ import {
 } from 'lucide-react';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { API_BASE_URL, apiRequest } from '../../lib/api';
+import { useAuth } from '../../lib/auth-context';
+import { hasAnyPermission } from '../../lib/permissions';
 import { getClients, ID, Query, type Models } from '../../lib/appwrite';
 import { uploadToCloudinary } from '../../lib/cloudinary';
 import { drawLetterhead, stampDocumentFooter } from '../../lib/pdfLetterhead';
@@ -323,9 +325,35 @@ function LoaderButton({
 
 // ─── Main Page ────────────────────────────────────────────────────────────────
 export default function StaffsPage() {
+  const { user: currentUser } = useAuth();
+  const canViewDirectory = hasAnyPermission(currentUser, 'staff:manage', 'staff:id_cards');
+  const canViewSalaryBanking = hasAnyPermission(currentUser, 'staff:banking', 'payroll:manage');
+  const canViewDocuments = hasAnyPermission(currentUser, 'staff:documents', 'staff:manage');
+  const canViewSubmissions = hasAnyPermission(currentUser, 'staff:submissions', 'staff:manage');
+  const canViewLoansLeaves = hasAnyPermission(currentUser, 'staff:requests');
+
+  const allowedStaffTabs = useMemo(() => {
+    const list: Array<'directory' | 'salary' | 'documents' | 'submissions' | 'loans' | 'leaves'> = [];
+    if (canViewDirectory) list.push('directory');
+    if (canViewSalaryBanking) list.push('salary');
+    if (canViewDocuments) list.push('documents');
+    if (canViewSubmissions) list.push('submissions');
+    if (canViewLoansLeaves) {
+      list.push('loans');
+      list.push('leaves');
+    }
+    return list;
+  }, [canViewDirectory, canViewSalaryBanking, canViewDocuments, canViewSubmissions, canViewLoansLeaves]);
+
   const [activeTab, setActiveTab] = useState<
     'directory' | 'salary' | 'documents' | 'submissions' | 'loans' | 'leaves'
   >('directory');
+
+  useEffect(() => {
+    if (allowedStaffTabs.length > 0 && !allowedStaffTabs.includes(activeTab)) {
+      setActiveTab(allowedStaffTabs[0]);
+    }
+  }, [allowedStaffTabs, activeTab]);
   const [staff, setStaff] = useState<StaffMember[]>([]);
   const [staffStatusFilter, setStaffStatusFilter] = useState<
     'all' | 'active' | 'inactive'
@@ -2783,18 +2811,9 @@ export default function StaffsPage() {
           </div>
         )}
 
-        {/* ── Tabs ──────────────────────────────────────────────────────────── */}
+        {/* ── Tabs (filtered strictly by user's ticked HR permissions) ── */}
         <div className='staff-tabs'>
-          {(
-            [
-              'directory',
-              'salary',
-              'documents',
-              'submissions',
-              'loans',
-              'leaves',
-            ] as const
-          ).map((tab) => (
+          {allowedStaffTabs.map((tab) => (
             <button
               key={tab}
               onClick={() => setActiveTab(tab)}
