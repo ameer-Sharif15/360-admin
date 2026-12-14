@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { getClients, ID, type Models } from "../../lib/appwrite";
+import { apiRequest } from "../../lib/api";
 import { uploadToCloudinary } from "../../lib/cloudinary";
 import LoaderButton from "../../components/LoaderButton";
 
@@ -11,7 +12,8 @@ type Room = {
   description?: string;
   price: number;
   capacity?: number;
-  quantity: number; // Added quantity
+  quantity: number; // Total physical units of this room type
+  occupiedUnits?: number;
   amenities?: string[];
   images?: string[];
   branchId: string;
@@ -22,6 +24,8 @@ const COLLECTION = "rooms";
 
 export default function RoomsPage() {
   const [rooms, setRooms] = useState<Room[]>([]);
+  const [stays, setStays] = useState<any[]>([]);
+  const [stayActionId, setStayActionId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -63,9 +67,59 @@ export default function RoomsPage() {
     }
   };
 
+  const fetchStays = async () => {
+    try {
+      const res = await apiRequest("/api/rooms/stays/active");
+      setStays(res?.documents || []);
+    } catch (_) {}
+  };
+
   useEffect(() => {
     fetchRooms();
+    fetchStays();
   }, [clientBundle]);
+
+  const handleAdjustUnit = async (roomId: string, delta: number) => {
+    try {
+      await apiRequest(`/api/rooms/${roomId}/availability`, {
+        method: "PUT",
+        body: JSON.stringify({ delta }),
+      });
+      await fetchRooms();
+    } catch (e: any) {
+      setError(e?.message || "Failed to update room unit count");
+    }
+  };
+
+  const handleStayAction = async (orderId: string, action: "check-in" | "check-out") => {
+    setStayActionId(orderId);
+    setError(null);
+    try {
+      await apiRequest(`/api/rooms/stays/${orderId}/${action}`, { method: "POST" });
+      await Promise.all([fetchRooms(), fetchStays()]);
+    } catch (e: any) {
+      setError(e?.message || `Failed to ${action}`);
+    } finally {
+      setStayActionId(null);
+    }
+  };
+
+  const formatLagosDateTime = (iso?: string) => {
+    if (!iso) return "—";
+    try {
+      return new Date(iso).toLocaleString("en-US", {
+        timeZone: "Africa/Lagos",
+        month: "short",
+        day: "numeric",
+        year: "numeric",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: true,
+      });
+    } catch {
+      return iso;
+    }
+  };
 
   const handleSubmit = async () => {
     if (!clientBundle) return;
@@ -419,7 +473,20 @@ export default function RoomsPage() {
                   </span>
                 </div>
                 <p style={{ margin: "4px 0", fontSize: 12, color: "#666" }}>
-                  Capacity: {room.capacity} | Qty: {room.quantity || 1}
+                  Capacity: {room.capacity} | Units: <strong>{room.occupiedUnits || 0} / {room.quantity || 1} Occupied</strong>{" "}
+                  <span
+                    style={{
+                      marginLeft: 6,
+                      padding: "2px 8px",
+                      borderRadius: 999,
+                      fontSize: 10.5,
+                      fontWeight: 800,
+                      background: room.available === false ? "#FEE2E2" : "#DCFCE7",
+                      color: room.available === false ? "#B91C1C" : "#15803D",
+                    }}
+                  >
+                    {room.available === false ? "OCCUPIED" : "AVAILABLE"}
+                  </span>
                 </p>
                 <div
                   style={{
@@ -445,9 +512,23 @@ export default function RoomsPage() {
                 </div>
               </div>
             </div>
-            <div style={{ display: "flex", gap: 8, marginTop: 16, alignItems: "center" }}>
+            <div style={{ display: "flex", gap: 8, marginTop: 16, alignItems: "center", flexWrap: "wrap" }}>
               <button onClick={() => handleEdit(room)} style={smallButtonStyle}>
                 Edit
+              </button>
+              <button
+                onClick={() => handleAdjustUnit(room.$id, 1)}
+                disabled={(room.occupiedUnits || 0) >= (room.quantity || 1)}
+                style={{ ...smallButtonStyle, background: "#FEF2F2", color: "#DC2626" }}
+              >
+                +1 Check-In
+              </button>
+              <button
+                onClick={() => handleAdjustUnit(room.$id, -1)}
+                disabled={(room.occupiedUnits || 0) <= 0}
+                style={{ ...smallButtonStyle, background: "#ECFDF5", color: "#059669" }}
+              >
+                -1 Check-Out
               </button>
               <LoaderButton
                 variant="danger"
@@ -461,6 +542,98 @@ export default function RoomsPage() {
           </div>
         ))}
         {rooms.length === 0 && !loading && <p>No rooms found.</p>}
+      </div>
+
+      {/* Reception Guest Check-In / Check-Out Panel */}
+      <div
+        style={{
+          marginTop: 28,
+          background: "#fff",
+          padding: 24,
+          borderRadius: 16,
+          boxShadow: "0 4px 12px rgba(0,0,0,0.05)",
+        }}
+      >
+        <h3 style={{ margin: "0 0 6px", fontSize: 18, fontWeight: 800 }}>
+          Reception Check-In &amp; Check-Out Desk ({stays.length})
+        </h3>
+        <p style={{ margin: "0 0 16px", fontSize: 12.5, color: "#64748B" }}>
+          Record exact guest check-in and check-out times. Checking out automatically frees 1 room unit.
+        </p>
+
+        {stays.length === 0 ? (
+          <p style={{ fontSize: 13, color: "#94A3B8" }}>No room bookings found.</p>
+        ) : (
+          <div style={{ display: "grid", gap: 12, gridTemplateColumns: "repeat(auto-fill, minmax(320px, 1fr))" }}>
+            {stays.slice(0, 20).map((stay: any) => {
+              const sid = stay.$id || stay._id;
+              const guestName = stay.user?.displayName || stay.user?.username || stay.orderDetails?.customerName || "Guest";
+              const roomName = stay.items?.[0]?.name || stay.orderDetails?.roomName || "Room";
+              const isCheckedIn = stay.roomStatus === "checked_in";
+              const isCheckedOut = stay.roomStatus === "checked_out" || stay.status === "completed";
+
+              return (
+                <div
+                  key={sid}
+                  style={{
+                    border: "1px solid #E2E8F0",
+                    borderRadius: 12,
+                    padding: 14,
+                    background: "#F8FAFC",
+                    display: "flex",
+                    flexDirection: "column",
+                    gap: 8,
+                  }}
+                >
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
+                    <strong style={{ fontSize: 14, color: "#0F172A" }}>{guestName}</strong>
+                    <span
+                      style={{
+                        fontSize: 10.5,
+                        fontWeight: 800,
+                        padding: "2px 8px",
+                        borderRadius: 999,
+                        background: isCheckedOut ? "#E2E8F0" : isCheckedIn ? "#DBEAFE" : "#FEF3C7",
+                        color: isCheckedOut ? "#475569" : isCheckedIn ? "#1D4ED8" : "#B45309",
+                      }}
+                    >
+                      {isCheckedOut ? "CHECKED OUT" : isCheckedIn ? "CHECKED IN" : "RESERVED"}
+                    </span>
+                  </div>
+                  <div style={{ fontSize: 12.5, fontWeight: 700, color: "#FF7F50" }}>
+                    {roomName} • ₦{Number(stay.totalAmount || 0).toLocaleString()}
+                  </div>
+                  <div style={{ fontSize: 11.5, color: "#475569" }}>
+                    <div><strong>Check-In:</strong> {formatLagosDateTime(stay.checkedInAt)}</div>
+                    <div><strong>Check-Out:</strong> {formatLagosDateTime(stay.checkedOutAt)}</div>
+                  </div>
+                  {!isCheckedOut && (
+                    <div style={{ display: "flex", gap: 8, marginTop: 4 }}>
+                      {!isCheckedIn && (
+                        <button
+                          type="button"
+                          disabled={stayActionId === sid}
+                          onClick={() => handleStayAction(sid, "check-in")}
+                          style={{ ...smallButtonStyle, flex: 1, background: "#2563EB", color: "#fff" }}
+                        >
+                          {stayActionId === sid ? "..." : "Check In"}
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={stayActionId === sid}
+                        onClick={() => handleStayAction(sid, "check-out")}
+                        style={{ ...smallButtonStyle, flex: 1, background: "#059669", color: "#fff" }}
+                      >
+                        {stayActionId === sid ? "..." : "Check Out & Free Room"}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
     </div>
   );
