@@ -9124,8 +9124,8 @@ export default function StaffsPage() {
                           Y: {cardLayout.photoY}px
                           <input
                             type='range'
-                            min='-30'
-                            max='30'
+                            min='-40'
+                            max='45'
                             value={cardLayout.photoY}
                             onChange={(e) =>
                               setCardLayout({
@@ -9140,7 +9140,7 @@ export default function StaffsPage() {
                           Scale: {cardLayout.photoScale}%
                           <input
                             type='range'
-                            min='70'
+                            min='55'
                             max='180'
                             value={cardLayout.photoScale}
                             onChange={(e) =>
@@ -9857,7 +9857,7 @@ export default function StaffsPage() {
                             </div>
                           </div>
 
-                          {/* Passport Photo — wide rounded frame matching reference */}
+                          {/* Passport Photo — wide rounded frame on pure white with top-center framing so heads are never cut */}
                           <div
                             style={{
                               width: 112,
@@ -9865,10 +9865,10 @@ export default function StaffsPage() {
                               border: '2.2px solid #C81E1E',
                               borderRadius: 9,
                               overflow: 'hidden',
-                              background: '#EFEFEF',
+                              background: '#FFFFFF',
                               boxShadow: '0 3px 10px rgba(61,18,14,0.12)',
                               display: 'flex',
-                              alignItems: 'center',
+                              alignItems: 'flex-start',
                               justifyContent: 'center',
                               margin: '7px auto 5px',
                               flexShrink: 0,
@@ -9885,8 +9885,9 @@ export default function StaffsPage() {
                                   width: '100%',
                                   height: '100%',
                                   objectFit: 'cover',
+                                  objectPosition: 'center top',
                                   transform: `translate(${cardLayout.photoX}px,${cardLayout.photoY}px) scale(${cardLayout.photoScale / 100})`,
-                                  transformOrigin: 'center center',
+                                  transformOrigin: 'center top',
                                 }}
                               />
                             ) : (

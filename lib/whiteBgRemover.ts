@@ -72,18 +72,92 @@ async function compositeOnPureWhite(transparentPngBlob: Blob): Promise<Blob> {
     const w = img.naturalWidth || img.width;
     const h = img.naturalHeight || img.height;
 
+    // 1. Inspect alpha channel to find the subject's exact bounding box (head top -> torso bottom)
+    const probeCanvas = document.createElement('canvas');
+    probeCanvas.width = w;
+    probeCanvas.height = h;
+    const probeCtx = probeCanvas.getContext('2d');
+    if (!probeCtx) {
+      throw new Error('Canvas 2D context is unavailable in this browser');
+    }
+    probeCtx.drawImage(img, 0, 0, w, h);
+
+    let minX = w;
+    let minY = h;
+    let maxX = 0;
+    let maxY = 0;
+    let foundPixels = false;
+
+    try {
+      const { data } = probeCtx.getImageData(0, 0, w, h);
+      const step = Math.max(1, Math.floor(Math.max(w, h) / 400));
+      for (let y = 0; y < h; y += step) {
+        for (let x = 0; x < w; x += step) {
+          const alpha = data[(y * w + x) * 4 + 3];
+          if (alpha > 25) {
+            if (x < minX) minX = x;
+            if (x > maxX) maxX = x;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+            foundPixels = true;
+          }
+        }
+      }
+    } catch {
+      foundPixels = false;
+    }
+
+    // 2. Render onto a crisp 1:1 studio passport canvas (900x900) with guaranteed ~11% white headroom
+    const outSize = 900;
     const canvas = document.createElement('canvas');
-    canvas.width = w;
-    canvas.height = h;
+    canvas.width = outSize;
+    canvas.height = outSize;
     const ctx = canvas.getContext('2d');
     if (!ctx) {
       throw new Error('Canvas 2D context is unavailable in this browser');
     }
 
-    // Fill pure studio white (#FFFFFF) then draw the transparent foreground cutout
     ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(0, 0, w, h);
-    ctx.drawImage(img, 0, 0, w, h);
+    ctx.fillRect(0, 0, outSize, outSize);
+
+    if (foundPixels && maxX > minX && maxY > minY) {
+      const subjW = maxX - minX + 1;
+      const subjH = maxY - minY + 1;
+      const topHeadroom = Math.round(outSize * 0.11); // 11% clean white space above head
+      const sidePad = Math.round(outSize * 0.06);
+      const availH = outSize - topHeadroom;
+      const availW = outSize - sidePad * 2;
+
+      // Fit subject cleanly from topHeadroom down to bottom edge without cutting head or shoulders
+      const scale = Math.min(availW / subjW, availH / subjH);
+      const drawW = Math.round(subjW * scale);
+      const drawH = Math.round(subjH * scale);
+      const drawX = Math.round((outSize - drawW) / 2);
+      // Anchor torso/shoulders flush at the bottom when shorter, or right at topHeadroom
+      const drawY = Math.max(topHeadroom, outSize - drawH);
+
+      ctx.drawImage(
+        img,
+        minX,
+        minY,
+        subjW,
+        subjH,
+        drawX,
+        drawY,
+        drawW,
+        drawH
+      );
+    } else {
+      // Fallback: preserve full image with 10% top headroom on pure white
+      const topHeadroom = Math.round(outSize * 0.10);
+      const availH = outSize - topHeadroom;
+      const scale = Math.min(outSize / w, availH / h);
+      const drawW = Math.round(w * scale);
+      const drawH = Math.round(h * scale);
+      const drawX = Math.round((outSize - drawW) / 2);
+      const drawY = outSize - drawH;
+      ctx.drawImage(img, drawX, drawY, drawW, drawH);
+    }
 
     const jpegBlob = await new Promise<Blob | null>((resolve) =>
       canvas.toBlob((b) => resolve(b), 'image/jpeg', 0.94)
