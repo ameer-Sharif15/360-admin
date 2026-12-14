@@ -9124,8 +9124,8 @@ export default function StaffsPage() {
                           Y: {cardLayout.photoY}px
                           <input
                             type='range'
-                            min='-40'
-                            max='45'
+                            min='-60'
+                            max='60'
                             value={cardLayout.photoY}
                             onChange={(e) =>
                               setCardLayout({
@@ -9141,7 +9141,7 @@ export default function StaffsPage() {
                           <input
                             type='range'
                             min='55'
-                            max='180'
+                            max='220'
                             value={cardLayout.photoScale}
                             onChange={(e) =>
                               setCardLayout({
@@ -9857,7 +9857,7 @@ export default function StaffsPage() {
                             </div>
                           </div>
 
-                          {/* Passport Photo — wide rounded frame on pure white with top-center framing so heads are never cut */}
+                          {/* Passport Photo — pure white frame with contain fit so neither head nor bottom is ever cut */}
                           <div
                             style={{
                               width: 112,
@@ -9868,7 +9868,7 @@ export default function StaffsPage() {
                               background: '#FFFFFF',
                               boxShadow: '0 3px 10px rgba(61,18,14,0.12)',
                               display: 'flex',
-                              alignItems: 'flex-start',
+                              alignItems: 'flex-end',
                               justifyContent: 'center',
                               margin: '7px auto 5px',
                               flexShrink: 0,
@@ -9884,10 +9884,10 @@ export default function StaffsPage() {
                                 style={{
                                   width: '100%',
                                   height: '100%',
-                                  objectFit: 'cover',
-                                  objectPosition: 'center top',
+                                  objectFit: 'contain',
+                                  objectPosition: 'center bottom',
                                   transform: `translate(${cardLayout.photoX}px,${cardLayout.photoY}px) scale(${cardLayout.photoScale / 100})`,
-                                  transformOrigin: 'center top',
+                                  transformOrigin: 'center center',
                                 }}
                               />
                             ) : (
