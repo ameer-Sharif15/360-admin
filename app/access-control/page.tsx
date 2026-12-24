@@ -108,6 +108,7 @@ export default function AccessControlPage() {
   const [users, setUsers] = useState<ManagedUser[]>([]);
   const [roles, setRoles] = useState<AccessRoleDoc[]>([]);
   const [loading, setLoading] = useState(true);
+  const [syncingStaff, setSyncingStaff] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
@@ -158,6 +159,9 @@ export default function AccessControlPage() {
     setLoading(true);
     setErrorMsg(null);
     try {
+      // Auto-sync any existing staff-directory email whose User account is still 'user' -> 'staff'
+      await apiRequest("/api/users/sync-staff-roles", { method: "POST" }).catch(() => null);
+
       const [usersRes, rolesRes] = await Promise.all([
         apiRequest("/api/users"),
         apiRequest("/api/access-roles").catch(() => ({ documents: [] })),
@@ -188,6 +192,23 @@ export default function AccessControlPage() {
       setLoading(false);
     }
   }, [selectedUserId]);
+
+  const handleSyncStaffEmails = async () => {
+    setSyncingStaff(true);
+    setErrorMsg(null);
+    try {
+      const res = await apiRequest("/api/users/sync-staff-roles", { method: "POST" });
+      flashSuccess(
+        res?.message ||
+          `Scanned ${res?.scannedStaffEmails || 0} staff emails · Promoted ${res?.promotedCount || 0} user(s) to Staff.`
+      );
+      await loadData();
+    } catch (err: any) {
+      setErrorMsg(err?.message || "Failed to sync staff emails");
+    } finally {
+      setSyncingStaff(false);
+    }
+  };
 
   useEffect(() => {
     loadData();
@@ -519,6 +540,26 @@ export default function AccessControlPage() {
         </div>
 
         <div className="ac-header-actions">
+          <button
+            onClick={handleSyncStaffEmails}
+            disabled={syncingStaff}
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 6,
+              padding: "10px 14px",
+              borderRadius: 10,
+              border: "1px solid #BAE6FD",
+              background: "#F0F9FF",
+              color: "#0369A1",
+              fontWeight: 700,
+              fontSize: 13,
+              cursor: syncingStaff ? "wait" : "pointer",
+              opacity: syncingStaff ? 0.7 : 1,
+            }}
+          >
+            <Users size={15} /> {syncingStaff ? "Syncing..." : "Sync Staff Emails"}
+          </button>
           <button
             onClick={loadData}
             style={{
