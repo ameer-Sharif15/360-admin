@@ -36,6 +36,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     checkAuth();
   }, []);
 
+  const isAllowedIntoAdmin = (u: AdminUser | null): boolean => {
+    if (!u) return false;
+    const role = String(u.role || "").toLowerCase().trim();
+    const isFull = role === "admin" || role === "super_admin";
+    if (isFull && u.permissionsConfigured !== true) return true;
+    // Explicitly revoked Admin Panel access always blocks login (even for GM/Director/legacy emails)
+    if (u.permissionsConfigured === true && u.adminPanelAccess === false) return false;
+    if (u.adminPanelAccess === true) return true;
+    const adminRoles = [
+      "admin",
+      "super_admin",
+      "director",
+      "general_manager",
+      "manager",
+      "management",
+    ];
+    return adminRoles.includes(role);
+  };
+
   const checkAuth = async () => {
     try {
       if (typeof window !== "undefined" && !localStorage.getItem("admin_jwt")) {
@@ -47,8 +66,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const timeoutPromise = new Promise((_, reject) =>
         setTimeout(() => reject(new Error("Auth verification timeout")), 6000)
       );
-      const currentUser = await Promise.race([account.get(), timeoutPromise]);
-      setUser(currentUser as AdminUser);
+      const currentUser = (await Promise.race([account.get(), timeoutPromise])) as AdminUser;
+      if (!isAllowedIntoAdmin(currentUser)) {
+        await account.deleteSession("current").catch(() => {});
+        setUser(null);
+        return;
+      }
+      setUser(currentUser);
     } catch (error) {
       setUser(null);
     } finally {
@@ -58,25 +82,6 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = async (email: string, password: string) => {
     try {
-      const legacyAllowedEmails = [
-        "modibboakheem@gmail.com",
-        "hafeezabubakar15@gmail.com",
-        "director@360.com",
-        "admin@360.com",
-        "admin@gmail.com",
-        "services@gmail.com",
-        "reception@gmail.com",
-        "kitchen@gmail.com",
-      ];
-      const adminRoles = [
-        "admin",
-        "super_admin",
-        "director",
-        "general_manager",
-        "manager",
-        "management",
-      ];
-
       const { account } = getClients();
 
       // Clear any previous token
@@ -87,13 +92,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
       // Verify user role & permissions from backend
       const currentUser: AdminUser = await account.get();
-      const role = String(currentUser?.role || "").toLowerCase();
-      const isAuthorized =
-        adminRoles.includes(role) ||
-        Boolean(currentUser?.adminPanelAccess) ||
-        legacyAllowedEmails.includes(email.toLowerCase());
-
-      if (!isAuthorized) {
+      if (!isAllowedIntoAdmin(currentUser)) {
         await account.deleteSession("current");
         throw new Error(
           "Unauthorized: Only admin, management, or staff granted Admin Dashboard access can sign in here."

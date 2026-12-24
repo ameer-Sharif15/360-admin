@@ -278,13 +278,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<string, string[]> = {
     'orders:chat',
     'kitchen:manage',
   ],
-  staff: [
-    'orders:view_rooms',
-    'orders:view_kitchen',
-    'orders:view_services',
-    'orders:confirm',
-    'orders:chat',
-  ],
+  staff: [],
   user: [],
 };
 

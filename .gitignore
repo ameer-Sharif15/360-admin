@@ -22,8 +22,10 @@ pnpm-debug.log*
 logs/
 *.log
 
-# Environment variables
-.env*.local
+# Environment variables (NEVER commit secrets)
+.env
+.env.*
+!.env.example
 
 # System & OS files
 .DS_Store
