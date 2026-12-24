@@ -204,7 +204,7 @@ export default function LoginPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               required
-              placeholder="admin@360live.com"
+              placeholder="admin@360degreeglobalestate.org"
               style={{
                 width: "100%",
                 padding: "14px 16px",
