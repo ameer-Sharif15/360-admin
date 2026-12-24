@@ -255,6 +255,8 @@ export default function UsersPage() {
       case "admin":
       case "super_admin":
         return "#3B82F6";
+      case "staff":
+        return "#0EA5E9";
       case "support":
         return "#10B981";
       case "manager":
@@ -283,6 +285,7 @@ export default function UsersPage() {
     const counts = {
       all: users.length,
       user: 0,
+      staff: 0,
       support: 0,
       reception: 0,
       kitchen: 0,
@@ -295,7 +298,9 @@ export default function UsersPage() {
       const r = (u.role || "user").toLowerCase();
       const st = (u.supportType || "").toLowerCase();
       if (r === "admin" || r === "super_admin") counts.admin++;
-      else if (r === "support") {
+      else if (r === "staff") {
+        counts.staff++;
+      } else if (r === "support") {
         counts.support++;
         if (st === "reception") counts.reception++;
         else if (st === "kitchen") counts.kitchen++;
@@ -319,6 +324,7 @@ export default function UsersPage() {
         const r = (u.role || "user").toLowerCase();
         const st = (u.supportType || "").toLowerCase();
         if (selectedRole === "admin" && r !== "admin" && r !== "super_admin") return false;
+        if (selectedRole === "staff" && r !== "staff") return false;
         if (selectedRole === "support" && r !== "support") return false;
         if (selectedRole === "reception" && !(r === "support" && st === "reception")) return false;
         if (selectedRole === "kitchen" && !(r === "support" && st === "kitchen")) return false;
@@ -332,7 +338,7 @@ export default function UsersPage() {
         if (selectedRole === "seller" && r !== "seller" && r !== "vendor") return false;
         if (
           selectedRole === "user" &&
-          ["admin", "super_admin", "support", "manager", "management", "director", "general_manager", "seller", "vendor"].includes(r)
+          ["admin", "super_admin", "staff", "support", "manager", "management", "director", "general_manager", "seller", "vendor"].includes(r)
         ) {
           return false;
         }
@@ -538,10 +544,12 @@ export default function UsersPage() {
                 style={inputStyle}
               >
                 <option value="user">User (Customer)</option>
+                <option value="staff">Staff (Normal Staff)</option>
                 <option value="support">Support</option>
                 <option value="manager">Manager</option>
                 <option value="admin">Admin</option>
                 <option value="super_admin">Super Admin</option>
+                <option value="seller">Seller</option>
               </select>
             </div>
             {createForm.role === "support" && (
@@ -609,6 +617,7 @@ export default function UsersPage() {
                 style={inputStyle}
               >
                 <option value="user">User</option>
+                <option value="staff">Staff (Normal Staff)</option>
                 <option value="support">Support</option>
                 <option value="manager">Manager</option>
                 <option value="admin">Admin</option>
@@ -785,6 +794,7 @@ export default function UsersPage() {
           </span>
           {[
             { id: "all", label: "All Users", count: roleCounts.all },
+            { id: "staff", label: "Staff", count: roleCounts.staff },
             { id: "manager", label: "Managers", count: roleCounts.manager },
             { id: "reception", label: "Reception", count: roleCounts.reception },
             { id: "kitchen", label: "Kitchen", count: roleCounts.kitchen },

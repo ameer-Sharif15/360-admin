@@ -49,7 +49,7 @@ type Attendance = {
   _id?: string;
   staffId: any;
   date: string;
-  status: "present" | "absent" | "late" | "leave" | string;
+  status: "present" | "absent" | "late" | "leave" | "off" | string;
   checkInTime?: string;
   checkOutTime?: string;
   checkInAt?: string;
@@ -405,6 +405,8 @@ export default function AttendancePage() {
         return { text: "Desk Scanner", bg: "#FFEDD5", color: "#C2410C" };
       case "leave_sync":
         return { text: "Approved Leave", bg: "#EDE9FE", color: "#6D28D9" };
+      case "off_day":
+        return { text: "Free Day / Off", bg: "#F3E8FF", color: "#7E22CE" };
       default:
         return { text: "Manual", bg: "#F1F5F9", color: "#475569" };
     }
@@ -420,6 +422,8 @@ export default function AttendancePage() {
         return "#F59E0B";
       case "leave":
         return "#3B82F6";
+      case "off":
+        return "#8B5CF6";
       default:
         return "#6B7280";
     }
@@ -643,11 +647,13 @@ export default function AttendancePage() {
         message: res.message || "Attendance recorded successfully!",
         staffName: res.member?.name || matchedStaff?.name || "Staff",
         action:
-          res.action === "checked_out"
-            ? "Check-Out"
-            : res.action === "already_completed"
-              ? "Already Completed"
-              : "Check-In",
+          res.action === "on_leave"
+            ? "On Approved Leave"
+            : res.action === "checked_out"
+              ? "Check-Out"
+              : res.action === "already_completed"
+                ? "Already Completed"
+                : "Check-In",
       });
       setScanInput("");
       fetchData();
@@ -665,6 +671,7 @@ export default function AttendancePage() {
   const absentCount = records.filter((r) => (r.status || "").toLowerCase() === "absent").length;
   const lateCount = records.filter((r) => (r.status || "").toLowerCase() === "late").length;
   const leaveCount = records.filter((r) => (r.status || "").toLowerCase() === "leave").length;
+  const offCount = records.filter((r) => (r.status || "").toLowerCase() === "off").length;
 
   return (
     <div style={{ display: "grid", gap: 24 }}>
@@ -789,6 +796,10 @@ export default function AttendancePage() {
           <div style={{ fontSize: 11, color: "#2563EB", fontWeight: 700, textTransform: "uppercase" }}>On Leave</div>
           <div style={{ fontSize: 24, fontWeight: 900, color: "#3B82F6", marginTop: 4 }}>{leaveCount}</div>
         </div>
+        <div style={{ ...metricBoxStyle, borderLeft: "4px solid #8B5CF6" }}>
+          <div style={{ fontSize: 11, color: "#7C3AED", fontWeight: 700, textTransform: "uppercase" }}>Free Day / Off</div>
+          <div style={{ fontSize: 24, fontWeight: 900, color: "#8B5CF6", marginTop: 4 }}>{offCount}</div>
+        </div>
       </div>
 
       {error && (
@@ -839,6 +850,7 @@ export default function AttendancePage() {
                 <option value="late">Late</option>
                 <option value="absent">Absent</option>
                 <option value="leave">On Leave</option>
+                <option value="off">Free Day / Day Off</option>
               </select>
             </label>
             <label style={labelColStyle}>
@@ -915,7 +927,19 @@ export default function AttendancePage() {
                 return (
                   <tr key={recId} style={{ borderBottom: "1px solid #F8FAFC" }}>
                     <td style={tableCellStyle}>
-                      <div style={{ fontWeight: 800, color: "#0F172A" }}>{sObj?.name || "Unknown Staff"}</div>
+                      <div style={{ fontWeight: 800, color: "#0F172A", display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+                        <span>{sObj?.name || "Unknown Staff"}</span>
+                        {(r.status || "").toLowerCase() === "leave" && (
+                          <span style={{ fontSize: 9.5, fontWeight: 800, background: "#DBEAFE", color: "#1D4ED8", padding: "1px 6px", borderRadius: 999 }}>
+                            ON LEAVE
+                          </span>
+                        )}
+                        {(r.status || "").toLowerCase() === "off" && (
+                          <span style={{ fontSize: 9.5, fontWeight: 800, background: "#F3E8FF", color: "#7E22CE", padding: "1px 6px", borderRadius: 999 }}>
+                            DAY OFF
+                          </span>
+                        )}
+                      </div>
                       <div style={{ fontSize: 11, color: "#64748B", marginTop: 2 }}>
                         {sObj?.employeeId ? `${sObj.employeeId} · ` : ""}
                         {sObj?.department || "General"}
@@ -1136,6 +1160,7 @@ export default function AttendancePage() {
                 <option value="late">Late</option>
                 <option value="absent">Absent</option>
                 <option value="leave">On Leave</option>
+                <option value="off">Free Day / Day Off</option>
               </select>
             </label>
 
