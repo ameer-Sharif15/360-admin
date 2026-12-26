@@ -1524,7 +1524,7 @@ export default function StaffsPage() {
     }
   };
 
-  // Disburse ALL eligible staff salaries via Paystack (strictly 25th - end of month)
+  // Disburse ALL eligible staff salaries via Paystack (available anytime)
   const handleDisburseSalaries = async () => {
     if (disburseConfirmText.trim().toUpperCase() !== 'CONFIRM') {
       setError(
@@ -4287,16 +4287,13 @@ export default function StaffsPage() {
                   </div>
                 )}
 
-                {/* ── Paystack Bulk Salary Payout Panel (Strictly 25th → End of Month) ── */}
+                {/* ── Paystack Bulk Salary Payout Panel (Available Anytime) ── */}
                 {payoutStatus && (
                   <div
                     style={{
-                      background: payoutStatus.isPayoutWindowOpen
-                        ? 'linear-gradient(135deg, #ECFDF5 0%, #F0FDF4 100%)'
-                        : '#F8FAFC',
-                      border: payoutStatus.isPayoutWindowOpen
-                        ? '1.5px solid #6EE7B7'
-                        : '1px solid #CBD5E1',
+                      background:
+                        'linear-gradient(135deg, #ECFDF5 0%, #F0FDF4 100%)',
+                      border: '1.5px solid #6EE7B7',
                       borderRadius: 12,
                       padding: '14px 16px',
                       marginBottom: 16,
@@ -4319,22 +4316,11 @@ export default function StaffsPage() {
                             gap: 8,
                             fontWeight: 800,
                             fontSize: 14,
-                            color: payoutStatus.isPayoutWindowOpen
-                              ? '#065F46'
-                              : '#334155',
+                            color: '#065F46',
                           }}
                         >
-                          <Banknote
-                            size={18}
-                            color={
-                              payoutStatus.isPayoutWindowOpen
-                                ? '#059669'
-                                : '#64748B'
-                            }
-                          />
-                          {payoutStatus.isPayoutWindowOpen
-                            ? `Paystack Bulk Salary Payout Open (${selectedMonthName} ${selectedYear})`
-                            : `Paystack Bulk Salary Payout Locked (Unlocks on the 25th)`}
+                          <Banknote size={18} color='#059669' />
+                          {`Paystack Bulk Salary Payout Ready (${selectedMonthName} ${selectedYear})`}
                         </div>
                         <div
                           style={{
@@ -4344,40 +4330,24 @@ export default function StaffsPage() {
                             lineHeight: 1.45,
                           }}
                         >
-                          {payoutStatus.isPayoutWindowOpen ? (
-                            <>
-                              Payday window is active (Day{' '}
-                              {payoutStatus.dayOfMonth} of month, WAT).{' '}
-                              <strong>
-                                {payoutStatus.totals?.eligibleCount || 0}
-                              </strong>{' '}
-                              eligible staff ready for{' '}
-                              <strong>
-                                ₦
-                                {(
-                                  payoutStatus.totals?.totalEligibleNetNaira ||
-                                  0
-                                ).toLocaleString()}
-                              </strong>{' '}
-                              net payout
-                              {(payoutStatus.totals?.totalLoanDeductionsNaira ||
-                                0) > 0
-                                ? ` (after ₦${(payoutStatus.totals.totalLoanDeductionsNaira || 0).toLocaleString()} active loan deductions)`
-                                : ''}
-                              .
-                            </>
-                          ) : (
-                            <>
-                              Automated monthly cron unlocks the &quot;Pay All
-                              Staff via Paystack&quot; button strictly from the{' '}
-                              <strong>
-                                25th until the end of the current month
-                              </strong>{' '}
-                              ({payoutStatus.lagosMonth}, today is Day{' '}
-                              {payoutStatus.dayOfMonth} WAT). You can prepare
-                              &amp; sync staff bank details ahead of time below.
-                            </>
-                          )}
+                          Ready to disburse anytime (Day{' '}
+                          {payoutStatus.dayOfMonth} of month, WAT).{' '}
+                          <strong>
+                            {payoutStatus.totals?.eligibleCount || 0}
+                          </strong>{' '}
+                          eligible staff ready for{' '}
+                          <strong>
+                            ₦
+                            {(
+                              payoutStatus.totals?.totalEligibleNetNaira || 0
+                            ).toLocaleString()}
+                          </strong>{' '}
+                          net payout
+                          {(payoutStatus.totals?.totalLoanDeductionsNaira ||
+                            0) > 0
+                            ? ` (after ₦${(payoutStatus.totals.totalLoanDeductionsNaira || 0).toLocaleString()} active loan deductions)`
+                            : ''}
+                          .
                         </div>
                         <div
                           style={{
@@ -4497,8 +4467,7 @@ export default function StaffsPage() {
                           <ShieldCheck size={14} /> Sync Bank Recipients
                         </LoaderButton>
 
-                        {payoutStatus.isPayoutWindowOpen &&
-                          (payoutStatus.totals?.failedCount || 0) > 0 && (
+                        {(payoutStatus.totals?.failedCount || 0) > 0 && (
                             <LoaderButton
                               loading={retryingFailed}
                               onClick={handleRetryFailedTransfers}
@@ -4516,8 +4485,7 @@ export default function StaffsPage() {
                             </LoaderButton>
                           )}
 
-                        {payoutStatus.isPayoutWindowOpen && (
-                          <button
+                        <button
                             type='button'
                             disabled={
                               (payoutStatus.totals?.eligibleCount || 0) === 0
@@ -4551,7 +4519,6 @@ export default function StaffsPage() {
                             Pay All Staff via Paystack (
                             {payoutStatus.totals?.eligibleCount || 0})
                           </button>
-                        )}
                       </div>
                     </div>
                   </div>
