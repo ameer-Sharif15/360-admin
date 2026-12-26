@@ -25,6 +25,7 @@ import {
   MessageSquare,
   Dumbbell,
   ShieldCheck,
+  Bot,
 } from 'lucide-react';
 
 const navLinks = [
@@ -34,6 +35,7 @@ const navLinks = [
   { name: 'Staffs', href: '/staffs', icon: IdCard },
   { name: 'Gym', href: '/gym', icon: Dumbbell },
   { name: 'Communication', href: '/communication', icon: MessageSquare },
+  { name: 'WhatsApp Bot', href: '/whatsapp-bot', icon: Bot },
   { name: 'Sellers', href: '/sellers', icon: ShoppingBag },
   { name: 'Attendance', href: '/attendance', icon: CalendarCheck },
   { name: 'Orders', href: '/orders', icon: Package },

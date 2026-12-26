@@ -174,6 +174,12 @@ export const PERMISSION_CATALOG: PermissionDefinition[] = [
     group: 'Executive & Admin',
   },
   {
+    key: 'whatsapp:manage',
+    label: 'WhatsApp Bot Hub & Broadcasts',
+    description: 'View all WhatsApp bot users, messages, top order leaderboard, pause/resume bot, and send broadcasts with files',
+    group: 'Executive & Admin',
+  },
+  {
     key: 'users:manage',
     label: 'Manage Users & Access Control',
     description: 'View all users, edit user roles, and tick/untick staff access checkboxes',
@@ -355,6 +361,7 @@ export const ADMIN_ROUTE_PERMISSIONS: Record<string, string[]> = {
   ],
   '/gym': ['gym:manage', 'gym:activate'],
   '/communication': ['communication:broadcast', 'orders:chat'],
+  '/whatsapp-bot': ['whatsapp:manage', 'communication:broadcast'],
   '/sellers': ['kitchen:manage', 'orders:view_minimart', 'users:manage'],
   '/attendance': ['attendance:manage'],
   '/orders': ['orders:view_rooms', 'orders:view_kitchen', 'orders:view_services', 'orders:view_minimart', 'orders:confirm', 'orders:cancel'],
