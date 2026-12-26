@@ -358,6 +358,9 @@ export default function StaffsPage() {
   const [staffStatusFilter, setStaffStatusFilter] = useState<
     'all' | 'active' | 'inactive'
   >('all');
+  const [staffSearch, setStaffSearch] = useState('');
+  const [docStaffSearch, setDocStaffSearch] = useState('');
+  const [docFileSearch, setDocFileSearch] = useState('');
   const [togglingStatusId, setTogglingStatusId] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -1684,8 +1687,12 @@ export default function StaffsPage() {
       setImageFile(null);
       setSignatureFile(null);
       await fetchStaff();
-      // Also refresh month schedule
+      // Also refresh all globally-synced records (payroll, submissions, loans, leaves)
       fetchMonthlyPayroll();
+      fetchSubmissions();
+      fetchLoans();
+      fetchLeaves();
+      fetchPayrollHistory();
     } catch (e: any) {
       setError(e.message);
     } finally {
@@ -1971,9 +1978,13 @@ export default function StaffsPage() {
       );
 
       setSuccessMsg(
-        `Successfully updated ${selectedMonthName} ${selectedYear} record for ${editingMonthRecord.staffName}!`,
+        `Successfully updated ${selectedMonthName} ${selectedYear} record for ${editingMonthRecord.staffName}! Synced across workspace.`,
       );
       setEditingMonthRecord(null);
+      fetchStaff();
+      fetchSubmissions();
+      fetchLoans();
+      fetchLeaves();
       fetchPayrollHistory();
       fetchPayoutStatus(selectedYear, selectedMonth);
     } catch (err: any) {
@@ -3403,8 +3414,28 @@ export default function StaffsPage() {
               (s) => s.active === false,
             ).length;
             const visibleStaff = staff.filter((s) => {
-              if (staffStatusFilter === 'active') return s.active !== false;
-              if (staffStatusFilter === 'inactive') return s.active === false;
+              if (staffStatusFilter === 'active' && s.active === false) return false;
+              if (staffStatusFilter === 'inactive' && s.active !== false) return false;
+              if (staffSearch.trim()) {
+                const q = staffSearch.toLowerCase().trim();
+                const hay = [
+                  s.name,
+                  s.email,
+                  s.employeeId,
+                  s.phone,
+                  s.department,
+                  s.position,
+                  s.role,
+                  (s as any).location,
+                  s.bankName,
+                  s.accountNumber,
+                  s.accountName,
+                ]
+                  .filter(Boolean)
+                  .join(' ')
+                  .toLowerCase();
+                if (!hay.includes(q)) return false;
+              }
               return true;
             });
             return (
@@ -3509,6 +3540,56 @@ export default function StaffsPage() {
                       </>
                     )}
                   </div>
+                </div>
+
+                {/* Search bar for Staff Directory */}
+                <div style={{ position: 'relative', marginBottom: 14 }}>
+                  <Search
+                    size={16}
+                    color='#94A3B8'
+                    style={{
+                      position: 'absolute',
+                      left: 12,
+                      top: '50%',
+                      transform: 'translateY(-50%)',
+                      pointerEvents: 'none',
+                    }}
+                  />
+                  <input
+                    type='text'
+                    value={staffSearch}
+                    onChange={(e) => setStaffSearch(e.target.value)}
+                    placeholder='Search staff by name, email, Staff ID, phone, department, position, bank, or account number…'
+                    style={{
+                      ...inp,
+                      width: '100%',
+                      paddingLeft: 38,
+                      paddingRight: staffSearch ? 36 : 12,
+                      background: '#F8FAFC',
+                      boxSizing: 'border-box',
+                    }}
+                  />
+                  {staffSearch && (
+                    <button
+                      type='button'
+                      onClick={() => setStaffSearch('')}
+                      title='Clear search'
+                      style={{
+                        position: 'absolute',
+                        right: 10,
+                        top: '50%',
+                        transform: 'translateY(-50%)',
+                        background: 'none',
+                        border: 'none',
+                        cursor: 'pointer',
+                        color: '#64748B',
+                        display: 'flex',
+                        alignItems: 'center',
+                      }}
+                    >
+                      <X size={15} />
+                    </button>
+                  )}
                 </div>
 
                 {loading ? (
@@ -5314,51 +5395,158 @@ export default function StaffsPage() {
         )}
 
         {/* ── VIEW 3: DOCUMENTS ───────────────────────────────────────────── */}
-        {activeTab === 'documents' && (
-          <div className='staff-doc-layout'>
-            <div style={card}>
-              <h4 style={{ margin: '0 0 12px' }}>Select Staff Member</h4>
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  gap: 8,
-                  maxHeight: '60vh',
-                  overflowY: 'auto',
-                }}
-              >
-                {staff.map((s) => (
+        {activeTab === 'documents' &&
+          (() => {
+            const filteredDocStaff = staff.filter((s) => {
+              if (!docStaffSearch.trim()) return true;
+              const q = docStaffSearch.toLowerCase().trim();
+              const docTitles = (s.documents || [])
+                .map((d) => d.title || '')
+                .join(' ');
+              const hay = [
+                s.name,
+                s.email,
+                s.employeeId,
+                s.phone,
+                s.department,
+                s.position,
+                docTitles,
+              ]
+                .filter(Boolean)
+                .join(' ')
+                .toLowerCase();
+              return hay.includes(q);
+            });
+            const filteredAttachedDocs = (
+              selectedStaffForDocs?.documents || []
+            ).filter((doc) => {
+              if (!docFileSearch.trim()) return true;
+              return String(doc.title || '')
+                .toLowerCase()
+                .includes(docFileSearch.toLowerCase().trim());
+            });
+            return (
+              <div className='staff-doc-layout'>
+                <div style={card}>
+                  <h4 style={{ margin: '0 0 10px' }}>
+                    Select Staff Member ({filteredDocStaff.length})
+                  </h4>
+                  <div style={{ position: 'relative', marginBottom: 10 }}>
+                    <Search
+                      size={14}
+                      color='#94A3B8'
+                      style={{
+                        position: 'absolute',
+                        left: 10,
+                        top: '50%',
+                        transform: 'translateY(-50%)',
+                        pointerEvents: 'none',
+                      }}
+                    />
+                    <input
+                      type='text'
+                      value={docStaffSearch}
+                      onChange={(e) => setDocStaffSearch(e.target.value)}
+                      placeholder='Search name, email, ID, phone, or doc title…'
+                      style={{
+                        ...inp,
+                        width: '100%',
+                        padding: '8px 30px 8px 32px',
+                        fontSize: 12.5,
+                        background: '#F8FAFC',
+                        boxSizing: 'border-box',
+                      }}
+                    />
+                    {docStaffSearch && (
+                      <button
+                        type='button'
+                        onClick={() => setDocStaffSearch('')}
+                        style={{
+                          position: 'absolute',
+                          right: 8,
+                          top: '50%',
+                          transform: 'translateY(-50%)',
+                          background: 'none',
+                          border: 'none',
+                          cursor: 'pointer',
+                          color: '#64748B',
+                          display: 'flex',
+                        }}
+                      >
+                        <X size={13} />
+                      </button>
+                    )}
+                  </div>
                   <div
-                    key={s.$id}
-                    onClick={() => setSelectedStaffForDocs(s)}
                     style={{
-                      padding: 12,
-                      borderRadius: 8,
-                      cursor: 'pointer',
-                      background:
-                        selectedStaffForDocs?.$id === s.$id
-                          ? '#EFF6FF'
-                          : '#F9FAFB',
-                      border:
-                        selectedStaffForDocs?.$id === s.$id
-                          ? '2px solid #3B82F6'
-                          : '1px solid #E5E7EB',
-                      transition: 'all 0.15s',
+                      display: 'flex',
+                      flexDirection: 'column',
+                      gap: 8,
+                      maxHeight: '60vh',
+                      overflowY: 'auto',
                     }}
                   >
-                    <div style={{ fontWeight: 700 }}>{s.name}</div>
-                    <div style={{ fontSize: 12, color: '#666' }}>
-                      {s.department || 'General'} · {s.employeeId || '—'}
-                    </div>
-                    <div
-                      style={{ fontSize: 11, color: '#3B82F6', marginTop: 3 }}
-                    >
-                      {(s.documents || []).length} document(s)
-                    </div>
+                    {filteredDocStaff.length === 0 ? (
+                      <div
+                        style={{
+                          textAlign: 'center',
+                          padding: 20,
+                          color: '#94A3B8',
+                          fontSize: 12.5,
+                        }}
+                      >
+                        No matching staff or document found.
+                      </div>
+                    ) : (
+                      filteredDocStaff.map((s) => (
+                        <div
+                          key={s.$id}
+                          onClick={() => {
+                            setSelectedStaffForDocs(s);
+                            setDocFileSearch('');
+                          }}
+                          style={{
+                            padding: 12,
+                            borderRadius: 8,
+                            cursor: 'pointer',
+                            background:
+                              selectedStaffForDocs?.$id === s.$id
+                                ? '#EFF6FF'
+                                : '#F9FAFB',
+                            border:
+                              selectedStaffForDocs?.$id === s.$id
+                                ? '2px solid #3B82F6'
+                                : '1px solid #E5E7EB',
+                            transition: 'all 0.15s',
+                          }}
+                        >
+                          <div style={{ fontWeight: 700 }}>{s.name}</div>
+                          <div style={{ fontSize: 12, color: '#666' }}>
+                            {s.department || 'General'} · {s.employeeId || '—'}
+                          </div>
+                          {s.email && (
+                            <div
+                              style={{
+                                fontSize: 11,
+                                color: '#64748B',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                                whiteSpace: 'nowrap',
+                              }}
+                            >
+                              {s.email}
+                            </div>
+                          )}
+                          <div
+                            style={{ fontSize: 11, color: '#3B82F6', marginTop: 3 }}
+                          >
+                            {(s.documents || []).length} document(s)
+                          </div>
+                        </div>
+                      ))
+                    )}
                   </div>
-                ))}
-              </div>
-            </div>
+                </div>
             <div style={card}>
               {selectedStaffForDocs ? (
                 <div>
@@ -5420,10 +5608,72 @@ export default function StaffsPage() {
                       Upload Document
                     </LoaderButton>
                   </form>
-                  <h4 style={{ margin: '0 0 12px', fontSize: 14 }}>
-                    Attached Files (
-                    {(selectedStaffForDocs.documents || []).length})
-                  </h4>
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      flexWrap: 'wrap',
+                      gap: 10,
+                      marginBottom: 12,
+                    }}
+                  >
+                    <h4 style={{ margin: 0, fontSize: 14 }}>
+                      Attached Files ({filteredAttachedDocs.length}
+                      {docFileSearch
+                        ? ` of ${(selectedStaffForDocs.documents || []).length}`
+                        : ''}
+                      )
+                    </h4>
+                    {(selectedStaffForDocs.documents || []).length > 0 && (
+                      <div style={{ position: 'relative', minWidth: 220 }}>
+                        <Search
+                          size={13}
+                          color='#94A3B8'
+                          style={{
+                            position: 'absolute',
+                            left: 9,
+                            top: '50%',
+                            transform: 'translateY(-50%)',
+                            pointerEvents: 'none',
+                          }}
+                        />
+                        <input
+                          type='text'
+                          value={docFileSearch}
+                          onChange={(e) => setDocFileSearch(e.target.value)}
+                          placeholder='Filter documents by title…'
+                          style={{
+                            ...inp,
+                            padding: '6px 26px 6px 28px',
+                            fontSize: 12,
+                            background: '#F8FAFC',
+                            width: '100%',
+                            boxSizing: 'border-box',
+                          }}
+                        />
+                        {docFileSearch && (
+                          <button
+                            type='button'
+                            onClick={() => setDocFileSearch('')}
+                            style={{
+                              position: 'absolute',
+                              right: 6,
+                              top: '50%',
+                              transform: 'translateY(-50%)',
+                              background: 'none',
+                              border: 'none',
+                              cursor: 'pointer',
+                              color: '#64748B',
+                              display: 'flex',
+                            }}
+                          >
+                            <X size={12} />
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
                   {(selectedStaffForDocs.documents || []).length === 0 ? (
                     <div
                       style={{
@@ -5434,6 +5684,16 @@ export default function StaffsPage() {
                     >
                       No documents attached yet.
                     </div>
+                  ) : filteredAttachedDocs.length === 0 ? (
+                    <div
+                      style={{
+                        color: '#94A3B8',
+                        fontSize: 13,
+                        fontStyle: 'italic',
+                      }}
+                    >
+                      No documents match “{docFileSearch}”.
+                    </div>
                   ) : (
                     <div
                       style={{
@@ -5442,8 +5702,17 @@ export default function StaffsPage() {
                         gap: 8,
                       }}
                     >
-                      {(selectedStaffForDocs.documents || []).map(
-                        (doc, idx) => (
+                      {filteredAttachedDocs.map(
+                        (doc, idx) => {
+                          const origIdx = (
+                            selectedStaffForDocs.documents || []
+                          ).findIndex(
+                            (d) =>
+                              d.fileUrl === doc.fileUrl &&
+                              d.title === doc.title,
+                          );
+                          const deleteIdx = origIdx >= 0 ? origIdx : idx;
+                          return (
                           <div
                             key={idx}
                             style={{
@@ -5518,7 +5787,7 @@ export default function StaffsPage() {
                                 <Download size={12} /> Download
                               </button>
                               <LoaderButton
-                                onClick={() => handleDeleteDocument(idx)}
+                                onClick={() => handleDeleteDocument(deleteIdx)}
                                 style={{
                                   ...smallBtn,
                                   background: '#FEE2E2',
@@ -5531,7 +5800,8 @@ export default function StaffsPage() {
                               </LoaderButton>
                             </div>
                           </div>
-                        ),
+                          );
+                        },
                       )}
                     </div>
                   )}
@@ -5545,7 +5815,8 @@ export default function StaffsPage() {
               )}
             </div>
           </div>
-        )}
+            );
+          })()}
 
         {/* ── VIEW 4: STAFF FORM SUBMISSIONS (PENDING REVIEW & APPROVAL) ── */}
         {activeTab === 'submissions' && (
