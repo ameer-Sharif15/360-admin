@@ -4955,13 +4955,30 @@ export default function StaffsPage() {
                               (r.accountNumber || '').toLowerCase().includes(q)
                             );
                           })
-                          .sort((a, b) =>
-                            String(a.staffName || '').localeCompare(
+                          .sort((a, b) => {
+                            const netA = Math.max(
+                              0,
+                              (Number(a.basicSalary) || 0) +
+                                (Number(a.allowances) || 0) -
+                                (Number(a.deductions) || 0),
+                            );
+                            const netB = Math.max(
+                              0,
+                              (Number(b.basicSalary) || 0) +
+                                (Number(b.allowances) || 0) -
+                                (Number(b.deductions) || 0),
+                            );
+                            if (netB !== netA) return netB - netA;
+                            const basicDiff =
+                              (Number(b.basicSalary) || 0) -
+                              (Number(a.basicSalary) || 0);
+                            if (basicDiff !== 0) return basicDiff;
+                            return String(a.staffName || '').localeCompare(
                               String(b.staffName || ''),
                               undefined,
                               { sensitivity: 'base' },
-                            ),
-                          )
+                            );
+                          })
                           .map((r, idx) => {
                             const gross =
                               (Number(r.basicSalary) || 0) +
@@ -10252,7 +10269,17 @@ export default function StaffsPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {(payoutStatus.eligibleStaff || []).map(
+                    {[...(payoutStatus.eligibleStaff || [])]
+                      .sort((a: any, b: any) => {
+                        const diff = (Number(b.netSalary) || 0) - (Number(a.netSalary) || 0);
+                        if (diff !== 0) return diff;
+                        return String(a.staffName || '').localeCompare(
+                          String(b.staffName || ''),
+                          undefined,
+                          { sensitivity: 'base' },
+                        );
+                      })
+                      .map(
                       (r: any, i: number) => (
                         <tr
                           key={r.staffId || i}
