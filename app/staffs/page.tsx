@@ -1387,14 +1387,19 @@ export default function StaffsPage() {
         const loanExceedsSalary = Boolean(
           loanInfo &&
             gross > 0 &&
-            ((Number(loanInfo.remainingBalance) || 0) > gross ||
+            ((Number(loanInfo.remainingBalance) || 0) >= gross ||
               (Number(loanInfo.amount) || 0) >= gross),
         );
         const loanDed = loanExceedsSalary
           ? Math.min(Number(loanInfo.remainingBalance) || gross, gross)
-          : loanInfo?.hasScheduledForMonth
-            ? Number(loanInfo.amount) || 0
-            : 0;
+          : loanInfo?.hasScheduledForMonth && (Number(loanInfo.amount) || 0) > 0
+            ? Math.min(
+                Number(loanInfo.remainingBalance) || Number(loanInfo.amount),
+                Number(loanInfo.amount) || 0,
+              )
+            : (Number(loanInfo?.remainingBalance) || 0) > 0
+              ? Math.min(Number(loanInfo.remainingBalance) || 0, gross)
+              : 0;
         const net = loanExceedsSalary ? 0 : Math.max(0, gross - loanDed);
         return {
           staffId: s.$id,
