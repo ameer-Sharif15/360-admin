@@ -4627,6 +4627,20 @@ export default function StaffsPage() {
                               Processing: {payoutStatus.totals.processingCount}
                             </span>
                           )}
+                          {(payoutStatus.totals?.ineligibleCount || 0) > 0 && (
+                            <span
+                              style={{
+                                background: '#F3E8FF',
+                                color: '#6B21A8',
+                                padding: '3px 9px',
+                                borderRadius: 999,
+                                fontWeight: 700,
+                              }}
+                            >
+                              Not Eligible / ₦0 Salary:{' '}
+                              {payoutStatus.totals.ineligibleCount}
+                            </span>
+                          )}
                           {(payoutStatus.totals?.missingBankCount || 0) > 0 && (
                             <span
                               style={{
@@ -4944,12 +4958,17 @@ export default function StaffsPage() {
                             ),
                           )
                           .map((r, idx) => {
-                            const net = Math.max(
-                              0,
+                            const gross =
                               (Number(r.basicSalary) || 0) +
-                                (Number(r.allowances) || 0) -
-                                (Number(r.deductions) || 0),
-                            );
+                              (Number(r.allowances) || 0);
+                            const totalDed = Number(r.deductions) || 0;
+                            const net = Math.max(0, gross - totalDed);
+                            const excessLoanLeft = Math.max(0, totalDed - gross);
+                            const autoLoanZero = gross > 0 && totalDed >= gross;
+                            const isManualIneligible =
+                              (r as any).salaryEligible === false && !autoLoanZero;
+                            const isRowIneligible =
+                              autoLoanZero || (r as any).salaryEligible === false;
                             return (
                               <tr
                                 key={r.staffId || idx}
@@ -5162,12 +5181,85 @@ export default function StaffsPage() {
                                   style={{
                                     padding: '12px',
                                     textAlign: 'right',
-                                    fontWeight: 900,
-                                    color: '#1E3A8A',
-                                    fontSize: 14,
                                   }}
                                 >
-                                  ₦{net.toLocaleString()}
+                                  {autoLoanZero ? (
+                                    <div>
+                                      <div
+                                        style={{
+                                          fontWeight: 900,
+                                          color: '#DC2626',
+                                          fontSize: 15,
+                                        }}
+                                      >
+                                        ₦0
+                                      </div>
+                                      <div
+                                        style={{
+                                          marginTop: 3,
+                                          fontSize: 10.5,
+                                          fontWeight: 700,
+                                          color: '#6B21A8',
+                                          background: '#F3E8FF',
+                                          padding: '2px 7px',
+                                          borderRadius: 6,
+                                          display: 'inline-block',
+                                        }}
+                                      >
+                                        {excessLoanLeft > 0
+                                          ? `No Salary · ₦${excessLoanLeft.toLocaleString()} loan left`
+                                          : 'No Salary · Full deducted'}
+                                      </div>
+                                    </div>
+                                  ) : isManualIneligible ? (
+                                    <div>
+                                      <div
+                                        style={{
+                                          fontWeight: 800,
+                                          color: '#94A3B8',
+                                          fontSize: 14,
+                                          textDecoration: 'line-through',
+                                        }}
+                                      >
+                                        ₦{net.toLocaleString()}
+                                      </div>
+                                      <div
+                                        style={{
+                                          fontSize: 10.5,
+                                          fontWeight: 700,
+                                          color: '#64748B',
+                                          marginTop: 2,
+                                        }}
+                                      >
+                                        Excluded (₦0)
+                                      </div>
+                                    </div>
+                                  ) : (
+                                    <div>
+                                      <div
+                                        style={{
+                                          fontWeight: 900,
+                                          color: '#1E3A8A',
+                                          fontSize: 14.5,
+                                        }}
+                                      >
+                                        ₦{net.toLocaleString()}
+                                      </div>
+                                      {totalDed > 0 && (
+                                        <div
+                                          style={{
+                                            fontSize: 10.5,
+                                            fontWeight: 700,
+                                            color: '#059669',
+                                            marginTop: 2,
+                                          }}
+                                        >
+                                          Remaining after -₦
+                                          {totalDed.toLocaleString()}
+                                        </div>
+                                      )}
+                                    </div>
+                                  )}
                                 </td>
                                 <td
                                   style={{
@@ -5175,7 +5267,7 @@ export default function StaffsPage() {
                                     textAlign: 'center',
                                   }}
                                 >
-                                  {(r as any).salaryEligible === false ? (
+                                  {isRowIneligible ? (
                                     <div>
                                       <span
                                         style={{
@@ -5183,24 +5275,37 @@ export default function StaffsPage() {
                                           borderRadius: 999,
                                           fontSize: 11,
                                           fontWeight: 700,
-                                          background: '#F1F5F9',
-                                          color: '#475569',
-                                          border: '1px solid #CBD5E1',
+                                          background: autoLoanZero
+                                            ? '#F3E8FF'
+                                            : '#F1F5F9',
+                                          color: autoLoanZero
+                                            ? '#6B21A8'
+                                            : '#475569',
+                                          border: autoLoanZero
+                                            ? '1px solid #D8B4FE'
+                                            : '1px solid #CBD5E1',
+                                          display: 'inline-block',
                                         }}
                                       >
-                                        Not Eligible
+                                        {autoLoanZero
+                                          ? 'Loan > Salary · No Pay'
+                                          : 'Not Eligible'}
                                       </span>
-                                      {(r as any).ineligibleReason && (
+                                      {((r as any).ineligibleReason ||
+                                        autoLoanZero) && (
                                         <div
                                           style={{
                                             marginTop: 4,
                                             fontSize: 10,
                                             color: '#64748B',
-                                            maxWidth: 140,
+                                            maxWidth: 160,
                                             marginInline: 'auto',
                                           }}
                                         >
-                                          {(r as any).ineligibleReason}
+                                          {(r as any).ineligibleReason ||
+                                            (excessLoanLeft > 0
+                                              ? `₦${excessLoanLeft.toLocaleString()} balance carried over`
+                                              : 'Full salary applied to deduction')}
                                         </div>
                                       )}
                                     </div>
@@ -5268,7 +5373,8 @@ export default function StaffsPage() {
                                     }}
                                   >
                                     {r.status !== 'paid' &&
-                                      r.transferStatus !== 'success' && (
+                                      r.transferStatus !== 'success' &&
+                                      !autoLoanZero && (
                                         <button
                                           type='button'
                                           disabled={
@@ -5283,15 +5389,15 @@ export default function StaffsPage() {
                                             background:
                                               (r as any).salaryEligible === false
                                                 ? '#ECFDF5'
-                                                : '#FEF2F2',
+                                                : '#F8FAFC',
                                             color:
                                               (r as any).salaryEligible === false
                                                 ? '#047857'
-                                                : '#B91C1C',
+                                                : '#475569',
                                             border:
                                               (r as any).salaryEligible === false
                                                 ? '1px solid #A7F3D0'
-                                                : '1px solid #FECACA',
+                                                : '1px solid #CBD5E1',
                                             fontWeight: 700,
                                             padding: '7px 10px',
                                             borderRadius: 7,
@@ -5299,12 +5405,12 @@ export default function StaffsPage() {
                                           title={
                                             (r as any).salaryEligible === false
                                               ? 'Restore salary eligibility for this month'
-                                              : 'Mark staff as not eligible for salary this month'
+                                              : 'Exclude this staff from salary for this month'
                                           }
                                         >
                                           {(r as any).salaryEligible === false
                                             ? 'Restore Eligible'
-                                            : 'Not Eligible'}
+                                            : 'Exclude Month'}
                                         </button>
                                       )}
                                     <button
