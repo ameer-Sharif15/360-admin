@@ -1383,7 +1383,19 @@ export default function StaffsPage() {
         // Staff member hasn't been individually modified for this month: seed base pay + auto-detected loan deduction
         const basic = Number(s.basicSalary) || 0;
         const allow = Number(s.allowances) || 0;
-        const loanDed = loanInfo ? Number(loanInfo.amount) || 0 : 0;
+        const gross = basic + allow;
+        const loanExceedsSalary = Boolean(
+          loanInfo &&
+            gross > 0 &&
+            ((Number(loanInfo.remainingBalance) || 0) > gross ||
+              (Number(loanInfo.amount) || 0) >= gross),
+        );
+        const loanDed = loanExceedsSalary
+          ? Math.min(Number(loanInfo.remainingBalance) || gross, gross)
+          : loanInfo?.hasScheduledForMonth
+            ? Number(loanInfo.amount) || 0
+            : 0;
+        const net = loanExceedsSalary ? 0 : Math.max(0, gross - loanDed);
         return {
           staffId: s.$id,
           month: monthKey,
@@ -1399,14 +1411,24 @@ export default function StaffsPage() {
           accountName: s.accountName || s.name,
           basicSalary: basic,
           allowances: allow,
-          deductions: loanDed,
+          deductions: loanExceedsSalary ? gross : loanDed,
           loanDeduction: loanDed,
           loanId: loanInfo?.loanId || '',
-          loanInstallmentLabel: loanInfo?.label || '',
-          deductionReason: loanInfo?.label || '',
-          netSalary: Math.max(0, basic + allow - loanDed),
+          loanInstallmentLabel: loanExceedsSalary
+            ? 'Loan Exceeds Salary · Full Salary Applied'
+            : loanInfo?.label || '',
+          deductionReason: loanExceedsSalary
+            ? 'Loan Exceeds Salary · Full Salary Applied'
+            : loanInfo?.label || '',
+          netSalary: net,
+          ...(loanExceedsSalary
+            ? {
+                salaryEligible: false,
+                ineligibleReason: `Loan exceeds salary (₦${(Number(loanInfo.remainingBalance) || 0).toLocaleString()} balance) — full salary (₦${loanDed.toLocaleString()}) deducted`,
+              }
+            : { salaryEligible: true, ineligibleReason: '' }),
           status: 'pending',
-        };
+        } as any;
       });
 
       // Append any historical saved records in MongoDB (e.g. for staff who were later disabled)
