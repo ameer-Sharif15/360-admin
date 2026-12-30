@@ -20,6 +20,7 @@ import {
   Info,
   Eye,
   Edit3,
+  Loader2,
 } from "lucide-react";
 
 interface UploadedDoc {
@@ -1056,9 +1057,10 @@ export default function StaffFormPage() {
               <div style={{ display: "flex", gap: 12, justifyContent: "flex-end", flexWrap: "wrap" }}>
                 <button
                   type="button"
+                  disabled={loading}
                   onClick={() => setShowReviewModal(false)}
                   className="sf-btn-secondary"
-                  style={{ display: "inline-flex", alignItems: "center", gap: 6 }}
+                  style={{ display: "inline-flex", alignItems: "center", gap: 6, opacity: loading ? 0.5 : 1 }}
                 >
                   <Edit3 size={14} /> Edit Information
                 </button>
@@ -1068,10 +1070,14 @@ export default function StaffFormPage() {
                   disabled={!confirmedAccuracy || loading}
                   onClick={handleFinalSubmit}
                   className="sf-btn-submit"
-                  style={{ width: "auto", padding: "12px 26px", fontSize: 14 }}
+                  style={{ width: "auto", padding: "12px 26px", fontSize: 14, opacity: loading ? 0.85 : 1 }}
                 >
-                  <CheckCircle2 size={16} />
-                  <span>{loading ? uploadProgressText || "Submitting..." : "Confirm & Submit Official Records"}</span>
+                  {loading ? (
+                    <Loader2 size={16} style={{ animation: "spin 1s linear infinite" }} />
+                  ) : (
+                    <CheckCircle2 size={16} />
+                  )}
+                  <span>{loading ? uploadProgressText || "Submitting Profile..." : "Confirm & Submit Official Records"}</span>
                 </button>
               </div>
             </div>
