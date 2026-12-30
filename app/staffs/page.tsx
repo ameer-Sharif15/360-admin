@@ -77,6 +77,7 @@ export type StaffMember = {
   photoBgProcessed?: boolean;
   signatureUrl?: string;
   active: boolean;
+  employmentStatus?: 'active' | 'suspended' | 'disabled';
   statusReason?: string;
   deactivatedAt?: string;
   deactivatedBy?: string;
@@ -764,12 +765,15 @@ export default function StaffsPage() {
     fetchStaff();
   }, [clientBundle]);
 
-  const handleToggleStaffStatus = async (member: StaffMember) => {
-    const nextActive = !member.active;
+  const handleSetStaffStatus = async (
+    member: StaffMember,
+    nextStatus: 'active' | 'suspended' | 'disabled',
+  ) => {
     let reason = '';
-    if (!nextActive) {
+    if (nextStatus !== 'active') {
+      const verb = nextStatus === 'suspended' ? 'Suspend' : 'Disable';
       const promptRes = window.prompt(
-        `Disable ${member.name}? Enter optional reason (e.g. Resigned, Suspended, Terminated):`,
+        `${verb} ${member.name}? Enter optional reason (dashboard access will be blocked):`,
         member.statusReason || '',
       );
       if (promptRes === null) return; // cancelled
@@ -780,11 +784,15 @@ export default function StaffsPage() {
     try {
       const res = await apiRequest(`/api/staff/${member.$id}/status`, {
         method: 'PATCH',
-        body: JSON.stringify({ active: nextActive, reason }),
+        body: JSON.stringify({
+          employmentStatus: nextStatus,
+          active: nextStatus === 'active',
+          reason,
+        }),
       });
       setSuccessMsg(
         res?.message ||
-          `${member.name} has been ${nextActive ? 'activated' : 'disabled'}.`,
+          `${member.name} has been ${nextStatus === 'active' ? 'activated' : nextStatus}.`,
       );
       await fetchStaff();
     } catch (err: any) {
@@ -792,6 +800,11 @@ export default function StaffsPage() {
     } finally {
       setTogglingStatusId(null);
     }
+  };
+
+  const handleToggleStaffStatus = async (member: StaffMember) => {
+    const nextStatus = member.active ? 'disabled' : 'active';
+    await handleSetStaffStatus(member, nextStatus);
   };
 
   // ─── Fetch Staff Loans ────────────────────────────────────────────────────
@@ -2015,7 +2028,7 @@ export default function StaffsPage() {
         }),
       });
       setSuccessMsg(
-        `Monthly payroll schedule for ${selectedMonthName} ${selectedYear} saved & locked!`,
+        `Monthly payroll schedule for ${selectedMonthName} ${selectedYear} saved!`,
       );
       fetchPayrollHistory();
       fetchPayoutStatus(selectedYear, selectedMonth);
@@ -3239,9 +3252,9 @@ export default function StaffsPage() {
                 <div
                   style={{ fontSize: 12, color: '#475569', marginBottom: 14 }}
                 >
-                  Bank details and basic salary remain locked every month and
-                  carry forward automatically. Update here if staff receives a
-                  promotion or changes bank accounts.
+                  Bank details and basic salary carry forward automatically
+                  every month. Update here if staff receives a promotion or
+                  changes bank accounts.
                 </div>
                 <div
                   style={{
@@ -3793,6 +3806,20 @@ export default function StaffsPage() {
                                   flexWrap: 'wrap',
                                 }}
                               >
+                                {m.employmentStatus !== 'suspended' && (
+                                  <LoaderButton
+                                    loading={togglingStatusId === m.$id}
+                                    onClick={() => handleSetStaffStatus(m, 'suspended')}
+                                    title="Suspend this staff member (blocks dashboard access)"
+                                    style={{
+                                      ...smallBtn,
+                                      background: '#FEF3C7',
+                                      color: '#92400E',
+                                    }}
+                                  >
+                                    Suspend
+                                  </LoaderButton>
+                                )}
                                 <LoaderButton
                                   loading={togglingStatusId === m.$id}
                                   onClick={() => handleToggleStaffStatus(m)}
@@ -4317,8 +4344,7 @@ export default function StaffsPage() {
                         gap: 6,
                       }}
                     >
-                      <Save size={14} /> Lock & Save {selectedMonthName}{' '}
-                      Schedule
+                      <Save size={14} /> Save {selectedMonthName} Payroll
                     </LoaderButton>
                     <LoaderButton
                       loading={downloadingPayrollPdf}
@@ -5191,8 +5217,7 @@ export default function StaffsPage() {
                     }}
                   >
                     No saved monthly records yet. Open &quot;Monthly
-                    Schedule&quot; and click &quot;Lock &amp; Save
-                    Schedule&quot; to archive a month.
+                    Schedule&quot; to review or save a month&apos;s payroll.
                   </div>
                 ) : (
                   <div style={{ display: 'grid', gap: 14 }}>
@@ -9626,7 +9651,7 @@ export default function StaffsPage() {
                       gap: 6,
                     }}
                   >
-                    <Save size={15} /> Save & Lock Month Record
+                    <Save size={15} /> Save Monthly Record
                   </LoaderButton>
                 </div>
               </form>

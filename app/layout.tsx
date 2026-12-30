@@ -41,7 +41,7 @@ const navLinks = [
   { name: 'Orders', href: '/orders', icon: Package },
   { name: 'Minimart', href: '/minimart', icon: ShoppingCart },
   { name: 'Inventory', href: '/inventory', icon: ClipboardList },
-  { name: 'Services', href: '/services', icon: Wrench },
+  { name: 'Service (Cash Point)', href: '/services', icon: Wrench },
   { name: 'Rooms', href: '/rooms', icon: BedDouble },
   { name: 'Activities', href: '/activities', icon: Compass },
 ];

@@ -240,6 +240,20 @@ export default function StaffFormPage() {
       return;
     }
 
+    if (currentDocFile) {
+      const pendingTitle = currentDocTitle.trim() || currentDocFile.name;
+      setDocuments((prev) => [
+        ...prev,
+        {
+          title: pendingTitle,
+          file: currentDocFile,
+          fileType: currentDocFile.type || "document",
+        },
+      ]);
+      setCurrentDocTitle("");
+      setCurrentDocFile(null);
+    }
+
     setShowReviewModal(true);
   };
 
@@ -271,11 +285,20 @@ export default function StaffFormPage() {
         }
       }
 
+      const allDocsToUpload: UploadedDoc[] = [...documents];
+      if (currentDocFile) {
+        allDocsToUpload.push({
+          title: currentDocTitle.trim() || currentDocFile.name,
+          file: currentDocFile,
+          fileType: currentDocFile.type || "document",
+        });
+      }
+
       const uploadedDocsPayload: Array<{ title: string; fileUrl: string; fileType: string }> = [];
-      if (documents.length > 0) {
-        for (let i = 0; i < documents.length; i++) {
-          const doc = documents[i];
-          setUploadProgressText(`Uploading document ${i + 1} of ${documents.length}: "${doc.title}"...`);
+      if (allDocsToUpload.length > 0) {
+        for (let i = 0; i < allDocsToUpload.length; i++) {
+          const doc = allDocsToUpload[i];
+          setUploadProgressText(`Uploading document ${i + 1} of ${allDocsToUpload.length}: "${doc.title}"...`);
           const fileUrl = await uploadToCloudinary(doc.file, "staff_documents");
           uploadedDocsPayload.push({
             title: doc.title,

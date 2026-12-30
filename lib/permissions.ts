@@ -21,8 +21,8 @@ export const PERMISSION_CATALOG: PermissionDefinition[] = [
   },
   {
     key: 'orders:view_services',
-    label: 'View Services, Tickets & Gym Orders',
-    description: 'See service bookings, gate tickets, activities & gym orders',
+    label: 'View Service (Cash Point), Tickets & Gym Orders',
+    description: 'See Service (Cash Point) bookings, gate tickets, activities & gym orders',
     group: 'Orders & Reservations',
   },
   {
@@ -47,8 +47,8 @@ export const PERMISSION_CATALOG: PermissionDefinition[] = [
   },
   {
     key: 'orders:create_service',
-    label: 'Create Service / Walk-in Orders',
-    description: 'Create manual service, ticket, or general orders',
+    label: 'Create Service (Cash Point) / Walk-in Orders',
+    description: 'Create manual Service (Cash Point), ticket, or general orders',
     group: 'Order Actions',
   },
   {
@@ -85,8 +85,14 @@ export const PERMISSION_CATALOG: PermissionDefinition[] = [
   },
   {
     key: 'services:manage',
-    label: 'Manage Services, Activities & Events',
-    description: 'Add, edit, delete services, activities, events & gallery items',
+    label: 'Manage Service (Cash Point) Catalog',
+    description: 'Add, edit, delete Service (Cash Point) items & gallery items',
+    group: 'Catalog & Operations',
+  },
+  {
+    key: 'activities:manage',
+    label: 'Manage Activities & Events',
+    description: 'Add, edit, and delete hotel activities, events, and leisure packages',
     group: 'Catalog & Operations',
   },
 
@@ -209,6 +215,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<string, string[]> = {
     'rooms:manage',
     'kitchen:manage',
     'services:manage',
+    'activities:manage',
     'gym:activate',
     'gym:manage',
     'attendance:manage',
@@ -234,6 +241,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<string, string[]> = {
     'rooms:manage',
     'kitchen:manage',
     'services:manage',
+    'activities:manage',
     'gym:activate',
     'gym:manage',
     'attendance:manage',
@@ -268,6 +276,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<string, string[]> = {
     'orders:cancel',
     'orders:chat',
     'services:manage',
+    'activities:manage',
     'gym:activate',
   ],
   seller: [
@@ -314,7 +323,7 @@ export function getStaffProfileLabel(user: any): string {
     management: 'Management',
     reception: 'Reception Staff',
     kitchen: 'Kitchen Staff',
-    services: 'Services Staff',
+    services: 'Service (Cash Point) Staff',
     seller: 'Mini Mart Seller',
     vendor: 'Vendor',
     staff: 'Staff',
@@ -369,5 +378,5 @@ export const ADMIN_ROUTE_PERMISSIONS: Record<string, string[]> = {
   '/inventory': ['inventory:manage'],
   '/services': ['services:manage'],
   '/rooms': ['rooms:manage'],
-  '/activities': ['services:manage'],
+  '/activities': ['activities:manage', 'services:manage'],
 };

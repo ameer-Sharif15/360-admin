@@ -196,7 +196,7 @@ export default function Home() {
         )}
         {canManageServices && (
           <StatCard
-            title="Total Services"
+            title="Total Service (Cash Point)"
             value={stats.services}
             color="#6366F1"
             href="/services"
@@ -218,7 +218,7 @@ export default function Home() {
       {/* <div style={{ background: "#fff", padding: 24, borderRadius: 12, boxShadow: "0 4px 12px rgba(0,0,0,0.05)" }}>
         <h3 style={{ margin: "0 0 20px" }}>Data Export (CSV)</h3>
         <div style={{ display: "flex", gap: 12, flexWrap: "wrap" }}>
-          <ExportButton label="Export Services" onClick={() => downloadCSV("SERVICES", "hotel_services")} />
+          <ExportButton label="Export Service (Cash Point)" onClick={() => downloadCSV("SERVICES", "hotel_services")} />
           <ExportButton label="Export Orders" onClick={() => downloadCSV("ORDERS", "all_orders")} />
           <ExportButton label="Export Attendance" onClick={() => downloadCSV("STAFF_ATTENDANCE", "staff_attendance")} />
           <ExportButton label="Export Users" onClick={() => downloadCSV("USERS", "user_registry")} />

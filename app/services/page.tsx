@@ -143,7 +143,7 @@ export default function ServicesPage() {
         }
       `}</style>
       <div style={{ background: '#fff', padding: 24, borderRadius: 16, boxShadow: '0 4px 12px rgba(0,0,0,0.05)' }}>
-        <h2 style={{ marginTop: 0 }}>{editingId ? 'Edit Service' : 'Create Service'}</h2>
+        <h2 style={{ marginTop: 0 }}>{editingId ? 'Edit Service (Cash Point)' : 'Create Service (Cash Point)'}</h2>
         {error && <p style={{ color: 'red', background: '#fee2e2', padding: 12, borderRadius: 8 }}>{error}</p>}
         <div className="service-form-grid">
           <input

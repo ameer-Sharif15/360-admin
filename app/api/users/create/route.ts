@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 
 const rawBaseUrl =
+  process.env.NEXT_PUBLIC_API_URL ||
   process.env.NEXT_PUBLIC_API_BASE_URL ||
   'https://api.360degreeglobalestate.org';
 const API_BASE_URL =
@@ -14,6 +15,7 @@ export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const { username, displayName, email, phone, password, role, supportType, location } = body;
+    const authHeader = request.headers.get('authorization') || '';
 
     if (!username || !displayName || !email || !password) {
       return NextResponse.json(
@@ -29,10 +31,13 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Call Express register endpoint
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (authHeader) headers['Authorization'] = authHeader;
+
+    // Call Express register endpoint (forwards admin JWT so role & supportType are persisted)
     const response = await fetch(`${API_BASE_URL}/api/auth/register`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers,
       body: JSON.stringify({
         username,
         name: displayName,
@@ -55,13 +60,37 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    // Belt-and-suspenders: if backend didn't apply requested role/supportType yet, update profile with admin JWT
+    const desiredRole = String(role || 'user').toLowerCase().trim();
+    const needsProfileUpdate =
+      data?._id &&
+      authHeader &&
+      (data.role !== desiredRole || (desiredRole === 'support' && supportType && data.supportType !== supportType));
+
+    let finalUser = data;
+    if (needsProfileUpdate) {
+      const patchRes = await fetch(`${API_BASE_URL}/api/users/${data._id}/profile`, {
+        method: 'PUT',
+        headers,
+        body: JSON.stringify({
+          displayName,
+          role: desiredRole,
+          ...(desiredRole === 'support' && supportType ? { supportType } : {}),
+          ...(location ? { location } : {}),
+        }),
+      });
+      if (patchRes.ok) {
+        finalUser = await patchRes.json();
+      }
+    }
+
     return NextResponse.json({
       success: true,
       user: {
-        ...data,
-        $id: data._id,
+        ...finalUser,
+        $id: finalUser._id || data._id,
       },
-      accountId: data._id,
+      accountId: finalUser._id || data._id,
     });
   } catch (error: any) {
     console.error('Error creating user:', error);

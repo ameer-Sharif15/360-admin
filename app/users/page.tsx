@@ -204,10 +204,13 @@ export default function UsersPage() {
     setCreatingUser(true);
     setError(null);
     try {
+      const token =
+        typeof window !== "undefined" ? localStorage.getItem("admin_jwt") : null;
       const response = await fetch("/api/users/create", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
           username: createForm.username,

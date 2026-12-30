@@ -3,6 +3,7 @@
 import React, { useEffect, useRef, useState, useMemo } from "react";
 import { API_BASE_URL, apiRequest } from "../../lib/api";
 import { uploadToCloudinary } from "../../lib/cloudinary";
+import AdminGroupsManager from "../../components/AdminGroupsManager";
 import { io, Socket } from "socket.io-client";
 import {
   MessageSquare,
@@ -85,8 +86,9 @@ export default function CommunicationPage() {
   const [searchQuery, setSearchQuery] = useState("");
   const [roleFilter, setRoleFilter] = useState<"all" | "support" | "management" | "admin">("all");
 
-  // Broadcast Modal
+  // Broadcast Modal & Groups Manager
   const [showBroadcastModal, setShowBroadcastModal] = useState(false);
+  const [showGroupsModal, setShowGroupsModal] = useState(false);
   const [broadcastTarget, setBroadcastTarget] = useState<"all" | "support" | "management">("all");
   const [broadcastContent, setBroadcastContent] = useState("");
   const [sendingBroadcast, setSendingBroadcast] = useState(false);
@@ -494,6 +496,25 @@ export default function CommunicationPage() {
             >
               <Megaphone size={15} />
               Broadcast to All Staff
+            </button>
+            <button
+              onClick={() => setShowGroupsModal(true)}
+              style={{
+                background: "#0F172A",
+                color: "#fff",
+                border: "none",
+                borderRadius: 10,
+                padding: "9px 14px",
+                fontSize: 13,
+                fontWeight: 700,
+                cursor: "pointer",
+                display: "inline-flex",
+                alignItems: "center",
+                gap: 7,
+              }}
+            >
+              <Users size={15} color="#FF7F50" />
+              Manage Groups
             </button>
           </div>
         </div>
@@ -1101,6 +1122,12 @@ export default function CommunicationPage() {
         )}
 
       </div>
+
+      <AdminGroupsManager
+        open={showGroupsModal}
+        onClose={() => setShowGroupsModal(false)}
+        contacts={contacts}
+      />
     </>
   );
 }
