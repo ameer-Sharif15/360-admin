@@ -287,7 +287,13 @@ export default function SellersPage() {
       }
 
       return true;
-    });
+    }).sort((a, b) =>
+      String(a.displayName || a.username || a.email || "").localeCompare(
+        String(b.displayName || b.username || b.email || ""),
+        undefined,
+        { sensitivity: "base" },
+      ),
+    );
   }, [sellers, searchQuery, selectedLocation]);
 
   const hasActiveFilters = searchQuery.trim().length > 0 || selectedLocation !== "all";

@@ -556,7 +556,11 @@ export default function GymManagementPage() {
         );
       }
       return true;
-    });
+    }).sort((a, b) =>
+      String(a.fullName || "").localeCompare(String(b.fullName || ""), undefined, {
+        sensitivity: "base",
+      }),
+    );
   }, [members, statusFilter, planFilter, searchQuery]);
 
   return (

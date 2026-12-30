@@ -369,7 +369,13 @@ export default function UsersPage() {
       }
 
       return true;
-    });
+    }).sort((a, b) =>
+      String(a.displayName || a.username || a.email || "").localeCompare(
+        String(b.displayName || b.username || b.email || ""),
+        undefined,
+        { sensitivity: "base" },
+      ),
+    );
   }, [users, searchQuery, selectedRole, selectedLocation]);
 
   const hasActiveFilters = searchQuery.trim().length > 0 || selectedRole !== "all" || selectedLocation !== "all";

@@ -746,12 +746,18 @@ export default function StaffsPage() {
         : Array.isArray(res?.documents)
           ? res.documents
           : [];
-      const normalized: StaffMember[] = rawList.map((doc: any) => ({
-        ...doc,
-        $id: doc._id || doc.$id,
-        _id: doc._id || doc.$id,
-        active: doc.active !== false,
-      }));
+      const normalized: StaffMember[] = rawList
+        .map((doc: any) => ({
+          ...doc,
+          $id: doc._id || doc.$id,
+          _id: doc._id || doc.$id,
+          active: doc.active !== false,
+        }))
+        .sort((a: StaffMember, b: StaffMember) =>
+          String(a.name || '').localeCompare(String(b.name || ''), undefined, {
+            sensitivity: 'base',
+          }),
+        );
       setStaff(normalized);
       fetchMonthlyPayroll(selectedYear, selectedMonth, normalized);
       if (selectedStaffForDocs) {
@@ -4908,6 +4914,13 @@ export default function StaffsPage() {
                               (r.accountNumber || '').toLowerCase().includes(q)
                             );
                           })
+                          .sort((a, b) =>
+                            String(a.staffName || '').localeCompare(
+                              String(b.staffName || ''),
+                              undefined,
+                              { sensitivity: 'base' },
+                            ),
+                          )
                           .map((r, idx) => {
                             const net = Math.max(
                               0,
