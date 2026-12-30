@@ -328,6 +328,7 @@ export default function StaffsPage() {
   const { user: currentUser } = useAuth();
   const canViewDirectory = hasAnyPermission(currentUser, 'staff:manage', 'staff:id_cards');
   const canViewSalaryBanking = hasAnyPermission(currentUser, 'staff:banking', 'payroll:manage');
+  const canManagePayroll = hasAnyPermission(currentUser, 'payroll:manage');
   const canViewDocuments = hasAnyPermission(currentUser, 'staff:documents', 'staff:manage');
   const canViewSubmissions = hasAnyPermission(currentUser, 'staff:submissions', 'staff:manage');
   const canViewLoansLeaves = hasAnyPermission(currentUser, 'staff:requests');
@@ -480,6 +481,13 @@ export default function StaffsPage() {
     [],
   );
   const [payrollHistory, setPayrollHistory] = useState<any[]>([]);
+  const [expandedHistoryMonths, setExpandedHistoryMonths] = useState<
+    Record<string, boolean>
+  >({});
+  const [historySearch, setHistorySearch] = useState('');
+  const [historyStatusFilter, setHistoryStatusFilter] = useState<
+    'all' | 'paid' | 'processing' | 'failed' | 'pending'
+  >('all');
   const [loadingMonthlyPayroll, setLoadingMonthlyPayroll] = useState(false);
   const [savingMonthlyPayroll, setSavingMonthlyPayroll] = useState(false);
   const [loadingHistory, setLoadingHistory] = useState(false);
@@ -4529,77 +4537,95 @@ export default function StaffsPage() {
                           alignItems: 'center',
                         }}
                       >
-                        <LoaderButton
-                          loading={syncingRecipients}
-                          onClick={handleSyncPaystackRecipients}
-                          style={{
-                            ...smallBtn,
-                            background: '#FFFFFF',
-                            color: '#1E3A8A',
-                            border: '1px solid #93C5FD',
-                            padding: '9px 14px',
-                            fontWeight: 700,
-                            display: 'inline-flex',
-                            alignItems: 'center',
-                            gap: 6,
-                          }}
-                          title='Match bank codes and register Paystack transfer recipients for staff'
-                        >
-                          <ShieldCheck size={14} /> Sync Bank Recipients
-                        </LoaderButton>
-
-                        {(payoutStatus.totals?.failedCount || 0) > 0 && (
+                        {canManagePayroll ? (
+                          <>
                             <LoaderButton
-                              loading={retryingFailed}
-                              onClick={handleRetryFailedTransfers}
+                              loading={syncingRecipients}
+                              onClick={handleSyncPaystackRecipients}
                               style={{
-                                ...btn,
-                                background: '#D97706',
+                                ...smallBtn,
+                                background: '#FFFFFF',
+                                color: '#1E3A8A',
+                                border: '1px solid #93C5FD',
                                 padding: '9px 14px',
+                                fontWeight: 700,
                                 display: 'inline-flex',
                                 alignItems: 'center',
                                 gap: 6,
                               }}
+                              title='Match bank codes and register Paystack transfer recipients for staff'
                             >
-                              <RefreshCw size={14} /> Retry Failed (
-                              {payoutStatus.totals.failedCount})
+                              <ShieldCheck size={14} /> Sync Bank Recipients
                             </LoaderButton>
-                          )}
 
-                        <button
-                            type='button'
-                            disabled={
-                              (payoutStatus.totals?.eligibleCount || 0) === 0
-                            }
-                            onClick={() => {
-                              setDisburseConfirmText('');
-                              setShowDisburseModal(true);
-                            }}
+                            {(payoutStatus.totals?.failedCount || 0) > 0 && (
+                              <LoaderButton
+                                loading={retryingFailed}
+                                onClick={handleRetryFailedTransfers}
+                                style={{
+                                  ...btn,
+                                  background: '#D97706',
+                                  padding: '9px 14px',
+                                  display: 'inline-flex',
+                                  alignItems: 'center',
+                                  gap: 6,
+                                }}
+                              >
+                                <RefreshCw size={14} /> Retry Failed (
+                                {payoutStatus.totals.failedCount})
+                              </LoaderButton>
+                            )}
+
+                            <button
+                              type='button'
+                              disabled={
+                                (payoutStatus.totals?.eligibleCount || 0) === 0
+                              }
+                              onClick={() => {
+                                setDisburseConfirmText('');
+                                setShowDisburseModal(true);
+                              }}
+                              style={{
+                                ...btn,
+                                background:
+                                  (payoutStatus.totals?.eligibleCount || 0) > 0
+                                    ? '#059669'
+                                    : '#94A3B8',
+                                cursor:
+                                  (payoutStatus.totals?.eligibleCount || 0) > 0
+                                    ? 'pointer'
+                                    : 'not-allowed',
+                                padding: '10px 18px',
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 7,
+                                fontWeight: 800,
+                                boxShadow:
+                                  (payoutStatus.totals?.eligibleCount || 0) > 0
+                                    ? '0 4px 12px rgba(5, 150, 105, 0.3)'
+                                    : 'none',
+                              }}
+                            >
+                              <Banknote size={16} />
+                              Pay All Staff via Paystack (
+                              {payoutStatus.totals?.eligibleCount || 0})
+                            </button>
+                          </>
+                        ) : (
+                          <span
                             style={{
-                              ...btn,
-                              background:
-                                (payoutStatus.totals?.eligibleCount || 0) > 0
-                                  ? '#059669'
-                                  : '#94A3B8',
-                              cursor:
-                                (payoutStatus.totals?.eligibleCount || 0) > 0
-                                  ? 'pointer'
-                                  : 'not-allowed',
-                              padding: '10px 18px',
-                              display: 'inline-flex',
-                              alignItems: 'center',
-                              gap: 7,
-                              fontWeight: 800,
-                              boxShadow:
-                                (payoutStatus.totals?.eligibleCount || 0) > 0
-                                  ? '0 4px 12px rgba(5, 150, 105, 0.3)'
-                                  : 'none',
+                              fontSize: 11.5,
+                              fontWeight: 700,
+                              color: '#64748B',
+                              background: '#F8FAFC',
+                              border: '1px solid #CBD5E1',
+                              padding: '7px 12px',
+                              borderRadius: 8,
                             }}
                           >
-                            <Banknote size={16} />
-                            Pay All Staff via Paystack (
-                            {payoutStatus.totals?.eligibleCount || 0})
-                          </button>
+                            View-only · Requires Payroll Disbursement permission
+                          </span>
+                        )}
                       </div>
                     </div>
                   </div>
@@ -5156,204 +5182,987 @@ export default function StaffsPage() {
                   <div style={{ textAlign: 'center', padding: 40 }}>
                     <Spinner size={24} color='#ff7f50' />
                   </div>
+                ) : payrollHistory.length === 0 ? (
+                  <div
+                    style={{
+                      textAlign: 'center',
+                      padding: 40,
+                      color: '#9CA3AF',
+                    }}
+                  >
+                    No saved monthly records yet. Open &quot;Monthly
+                    Schedule&quot; and click &quot;Lock &amp; Save
+                    Schedule&quot; to archive a month.
+                  </div>
                 ) : (
-                  <div style={{ overflowX: 'auto' }}>
-                    <table
-                      style={{
-                        width: '100%',
-                        borderCollapse: 'collapse',
-                        textAlign: 'left',
-                      }}
-                    >
-                      <thead>
-                        <tr
+                  <div style={{ display: 'grid', gap: 14 }}>
+                    {/* All-Time Payroll Archive Summary Bar */}
+                    {(() => {
+                      const totalMonths = payrollHistory.length;
+                      const allGross = payrollHistory.reduce(
+                        (sum, h) =>
+                          sum +
+                          (Number(h.totalBasic) || 0) +
+                          (Number(h.totalAllowances) || 0),
+                        0,
+                      );
+                      const allLoanDed = payrollHistory.reduce((sum, h) => {
+                        const recs = Array.isArray(h.records) ? h.records : [];
+                        const loanDed =
+                          h.totalLoanDeductions !== undefined
+                            ? Number(h.totalLoanDeductions) || 0
+                            : h.batch?.totalLoanDeductionsNaira !== undefined
+                              ? Number(h.batch.totalLoanDeductionsNaira) || 0
+                              : recs.reduce(
+                                  (s: number, r: any) =>
+                                    s + (Number(r.loanDeduction) || 0),
+                                  0,
+                                );
+                        return sum + loanDed;
+                      }, 0);
+                      const allNet = payrollHistory.reduce(
+                        (sum, h) =>
+                          sum +
+                          (Number(h.totalNet ?? h.batch?.totalNetAmountNaira) ||
+                            0),
+                        0,
+                      );
+                      return (
+                        <div
                           style={{
-                            borderBottom: '2px solid #E2E8F0',
-                            background: '#F8FAFC',
+                            display: 'grid',
+                            gridTemplateColumns:
+                              'repeat(auto-fit, minmax(180px, 1fr))',
+                            gap: 12,
+                            marginBottom: 4,
                           }}
                         >
-                          <th style={{ padding: 12 }}>Payment Month</th>
-                          <th style={{ padding: 12, textAlign: 'center' }}>
-                            Staff Count
-                          </th>
-                          <th style={{ padding: 12, textAlign: 'right' }}>
-                            Total Basic (₦)
-                          </th>
-                          <th style={{ padding: 12, textAlign: 'right' }}>
-                            Total Allowances (₦)
-                          </th>
-                          <th style={{ padding: 12, textAlign: 'right' }}>
-                            Total Deductions (₦)
-                          </th>
-                          <th style={{ padding: 12, textAlign: 'right' }}>
-                            Net Bank Payout (₦)
-                          </th>
-                          <th style={{ padding: 12, textAlign: 'center' }}>
-                            Status
-                          </th>
-                          <th style={{ padding: 12, textAlign: 'center' }}>
-                            Actions
-                          </th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {payrollHistory.map((item) => {
-                          const monthStr = item.month || item._id || '';
-                          const [yr, mo] = monthStr.split('-');
-                          const mName =
-                            MONTHS_LIST.find((m) => m.value === mo)?.name || mo;
-                          const staffCount = item.staffCount ?? item.count ?? 0;
-                          const derivedStatus =
-                            item.status ||
-                            (Array.isArray(item.statuses) &&
-                            item.statuses.length === 1
-                              ? item.statuses[0]
-                              : Array.isArray(item.statuses) &&
-                                  item.statuses.includes('paid')
-                                ? 'partial paid'
-                                : 'pending');
-                          return (
-                            <tr
-                              key={monthStr}
-                              style={{ borderBottom: '1px solid #F1F5F9' }}
+                          <div
+                            style={{
+                              background: '#F8FAFC',
+                              border: '1px solid #E2E8F0',
+                              borderRadius: 10,
+                              padding: '12px 14px',
+                            }}
+                          >
+                            <div
+                              style={{
+                                fontSize: 11,
+                                fontWeight: 700,
+                                color: '#64748B',
+                                textTransform: 'uppercase',
+                              }}
                             >
-                              <td style={{ padding: 12 }}>
-                                <div
-                                  style={{
-                                    fontWeight: 800,
-                                    color: '#0F172A',
-                                    fontSize: 14,
-                                  }}
-                                >
-                                  {mName} {yr}
-                                </div>
-                                <div style={{ fontSize: 11, color: '#64748B' }}>
-                                  Reference: 360-PAYROLL-{yr}
-                                  {mo}
-                                </div>
-                              </td>
-                              <td
+                              Months Recorded
+                            </div>
+                            <div
+                              style={{
+                                fontSize: 20,
+                                fontWeight: 900,
+                                color: '#0F172A',
+                                marginTop: 2,
+                              }}
+                            >
+                              {totalMonths}
+                            </div>
+                          </div>
+                          <div
+                            style={{
+                              background: '#EFF6FF',
+                              border: '1px solid #BFDBFE',
+                              borderRadius: 10,
+                              padding: '12px 14px',
+                            }}
+                          >
+                            <div
+                              style={{
+                                fontSize: 11,
+                                fontWeight: 700,
+                                color: '#1E40AF',
+                                textTransform: 'uppercase',
+                              }}
+                            >
+                              Total Gross Payroll
+                            </div>
+                            <div
+                              style={{
+                                fontSize: 20,
+                                fontWeight: 900,
+                                color: '#1E3A8A',
+                                marginTop: 2,
+                              }}
+                            >
+                              ₦{allGross.toLocaleString()}
+                            </div>
+                          </div>
+                          <div
+                            style={{
+                              background: '#F5F3FF',
+                              border: '1px solid #DDD6FE',
+                              borderRadius: 10,
+                              padding: '12px 14px',
+                            }}
+                          >
+                            <div
+                              style={{
+                                fontSize: 11,
+                                fontWeight: 700,
+                                color: '#6D28D9',
+                                textTransform: 'uppercase',
+                              }}
+                            >
+                              Loan Deductions Recovered
+                            </div>
+                            <div
+                              style={{
+                                fontSize: 20,
+                                fontWeight: 900,
+                                color: '#4C1D95',
+                                marginTop: 2,
+                              }}
+                            >
+                              ₦{allLoanDed.toLocaleString()}
+                            </div>
+                          </div>
+                          <div
+                            style={{
+                              background: '#ECFDF5',
+                              border: '1px solid #A7F3D0',
+                              borderRadius: 10,
+                              padding: '12px 14px',
+                            }}
+                          >
+                            <div
+                              style={{
+                                fontSize: 11,
+                                fontWeight: 700,
+                                color: '#065F46',
+                                textTransform: 'uppercase',
+                              }}
+                            >
+                              Total Net Salaries Paid
+                            </div>
+                            <div
+                              style={{
+                                fontSize: 20,
+                                fontWeight: 900,
+                                color: '#047857',
+                                marginTop: 2,
+                              }}
+                            >
+                              ₦{allNet.toLocaleString()}
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })()}
+
+                    {/* Month-by-Month Expandable History Cards */}
+                    {payrollHistory.map((item) => {
+                      const monthStr = item.month || item._id || '';
+                      const [yr = '', mo = ''] = monthStr.split('-');
+                      const mName =
+                        MONTHS_LIST.find((m) => m.value === mo)?.name ||
+                        item.monthName ||
+                        mo;
+                      const records: any[] = Array.isArray(item.records)
+                        ? item.records
+                        : [];
+                      const batch = item.batch || null;
+                      const staffCount =
+                        item.staffCount ??
+                        item.count ??
+                        (records.length || batch?.totalStaff || 0);
+                      const totalBasic = Number(item.totalBasic) || 0;
+                      const totalAllowances = Number(item.totalAllowances) || 0;
+                      const totalGross = totalBasic + totalAllowances;
+                      const totalDeductions = Number(item.totalDeductions) || 0;
+                      const totalLoanDeductions =
+                        item.totalLoanDeductions !== undefined
+                          ? Number(item.totalLoanDeductions) || 0
+                          : batch?.totalLoanDeductionsNaira !== undefined
+                            ? Number(batch.totalLoanDeductionsNaira) || 0
+                            : records.reduce(
+                                (s, r) => s + (Number(r.loanDeduction) || 0),
+                                0,
+                              );
+                      const totalNet =
+                        Number(item.totalNet ?? batch?.totalNetAmountNaira) ||
+                        0;
+
+                      const paidCount =
+                        item.paidCount ??
+                        batch?.successCount ??
+                        records.filter(
+                          (r) =>
+                            r.status === 'paid' ||
+                            r.transferStatus === 'success',
+                        ).length;
+                      const processingCount =
+                        item.processingCount ??
+                        batch?.processingCount ??
+                        records.filter((r) => r.transferStatus === 'processing')
+                          .length;
+                      const failedCount =
+                        item.failedCount ??
+                        batch?.failedCount ??
+                        records.filter(
+                          (r) =>
+                            r.transferStatus === 'failed' ||
+                            r.transferStatus === 'reversed',
+                        ).length;
+
+                      const derivedStatus =
+                        batch?.status ||
+                        item.status ||
+                        (staffCount > 0 && paidCount === staffCount
+                          ? 'completed'
+                          : failedCount > 0
+                            ? 'partial_failed'
+                            : processingCount > 0
+                              ? 'processing'
+                              : Array.isArray(item.statuses) &&
+                                  item.statuses.length === 1
+                                ? item.statuses[0]
+                                : Array.isArray(item.statuses) &&
+                                    item.statuses.includes('paid')
+                                  ? 'partial_paid'
+                                  : 'pending');
+
+                      const lastDisbursedAt =
+                        batch?.lastDisbursedAt ||
+                        item.lastDisbursedAt ||
+                        item.latestUpdate ||
+                        null;
+
+                      const isExpanded = !!expandedHistoryMonths[monthStr];
+
+                      const statusBadgeStyle =
+                        derivedStatus === 'completed' ||
+                        derivedStatus === 'paid'
+                          ? { bg: '#DCFCE7', color: '#166534' }
+                          : derivedStatus === 'partial_failed' ||
+                              derivedStatus === 'failed'
+                            ? { bg: '#FEE2E2', color: '#991B1B' }
+                            : derivedStatus === 'processing' ||
+                                derivedStatus === 'approved' ||
+                                derivedStatus === 'partial_paid' ||
+                                derivedStatus === 'partial paid'
+                              ? { bg: '#DBEAFE', color: '#1E40AF' }
+                              : { bg: '#FEF3C7', color: '#92400E' };
+
+                      const filteredRecords = records.filter((r) => {
+                        const q = historySearch.trim().toLowerCase();
+                        const matchesQuery =
+                          !q ||
+                          String(r.staffName || '')
+                            .toLowerCase()
+                            .includes(q) ||
+                          String(r.employeeId || '')
+                            .toLowerCase()
+                            .includes(q) ||
+                          String(r.department || '')
+                            .toLowerCase()
+                            .includes(q) ||
+                          String(r.transferReference || '')
+                            .toLowerCase()
+                            .includes(q) ||
+                          String(r.accountNumber || '')
+                            .toLowerCase()
+                            .includes(q);
+                        if (!matchesQuery) return false;
+                        if (historyStatusFilter === 'all') return true;
+                        if (historyStatusFilter === 'paid') {
+                          return (
+                            r.status === 'paid' ||
+                            r.transferStatus === 'success'
+                          );
+                        }
+                        if (historyStatusFilter === 'processing') {
+                          return r.transferStatus === 'processing';
+                        }
+                        if (historyStatusFilter === 'failed') {
+                          return (
+                            r.transferStatus === 'failed' ||
+                            r.transferStatus === 'reversed'
+                          );
+                        }
+                        return (
+                          r.status !== 'paid' &&
+                          r.transferStatus !== 'success' &&
+                          r.transferStatus !== 'processing' &&
+                          r.transferStatus !== 'failed' &&
+                          r.transferStatus !== 'reversed'
+                        );
+                      });
+
+                      return (
+                        <div
+                          key={monthStr}
+                          style={{
+                            border: isExpanded
+                              ? '1.5px solid #93C5FD'
+                              : '1px solid #E2E8F0',
+                            borderRadius: 12,
+                            background: '#FFFFFF',
+                            overflow: 'hidden',
+                            boxShadow: isExpanded
+                              ? '0 4px 14px rgba(37, 99, 235, 0.08)'
+                              : 'none',
+                          }}
+                        >
+                          {/* Month Summary Header */}
+                          <div
+                            style={{
+                              padding: '14px 16px',
+                              background: isExpanded ? '#F8FAFC' : '#FFFFFF',
+                              display: 'flex',
+                              flexWrap: 'wrap',
+                              justifyContent: 'space-between',
+                              alignItems: 'center',
+                              gap: 12,
+                            }}
+                          >
+                            <div
+                              onClick={() =>
+                                setExpandedHistoryMonths((prev) => ({
+                                  ...prev,
+                                  [monthStr]: !prev[monthStr],
+                                }))
+                              }
+                              style={{
+                                display: 'flex',
+                                alignItems: 'center',
+                                gap: 10,
+                                cursor: 'pointer',
+                                minWidth: 220,
+                              }}
+                            >
+                              <ChevronRight
+                                size={18}
+                                color='#475569'
                                 style={{
-                                  padding: 12,
-                                  textAlign: 'center',
-                                  fontWeight: 700,
+                                  transform: isExpanded
+                                    ? 'rotate(90deg)'
+                                    : 'rotate(0deg)',
+                                  transition: 'transform 0.15s ease',
+                                  flexShrink: 0,
                                 }}
-                              >
-                                {staffCount} Staff
-                              </td>
-                              <td style={{ padding: 12, textAlign: 'right' }}>
-                                {(
-                                  Number(item.totalBasic) || 0
-                                ).toLocaleString()}
-                              </td>
-                              <td
-                                style={{
-                                  padding: 12,
-                                  textAlign: 'right',
-                                  color: '#059669',
-                                }}
-                              >
-                                +
-                                {(
-                                  Number(item.totalAllowances) || 0
-                                ).toLocaleString()}
-                              </td>
-                              <td
-                                style={{
-                                  padding: 12,
-                                  textAlign: 'right',
-                                  color: '#DC2626',
-                                  fontWeight: 700,
-                                }}
-                              >
-                                -
-                                {(
-                                  Number(item.totalDeductions) || 0
-                                ).toLocaleString()}
-                              </td>
-                              <td
-                                style={{
-                                  padding: 12,
-                                  textAlign: 'right',
-                                  fontWeight: 800,
-                                  color: '#1E3A8A',
-                                  fontSize: 14,
-                                }}
-                              >
-                                ₦{(Number(item.totalNet) || 0).toLocaleString()}
-                              </td>
-                              <td style={{ padding: 12, textAlign: 'center' }}>
-                                <span
-                                  style={{
-                                    padding: '4px 10px',
-                                    borderRadius: 999,
-                                    fontSize: 11,
-                                    fontWeight: 700,
-                                    textTransform: 'capitalize',
-                                    background:
-                                      derivedStatus === 'paid'
-                                        ? '#DCFCE7'
-                                        : derivedStatus === 'approved' ||
-                                            derivedStatus === 'partial paid'
-                                          ? '#DBEAFE'
-                                          : '#FEF3C7',
-                                    color:
-                                      derivedStatus === 'paid'
-                                        ? '#166534'
-                                        : derivedStatus === 'approved' ||
-                                            derivedStatus === 'partial paid'
-                                          ? '#1E40AF'
-                                          : '#92400E',
-                                  }}
-                                >
-                                  {derivedStatus}
-                                </span>
-                              </td>
-                              <td style={{ padding: 12, textAlign: 'center' }}>
+                              />
+                              <div>
                                 <div
                                   style={{
                                     display: 'flex',
+                                    alignItems: 'center',
                                     gap: 8,
-                                    justifyContent: 'center',
+                                    flexWrap: 'wrap',
                                   }}
                                 >
-                                  <button
-                                    onClick={() => {
-                                      setSelectedYear(yr);
-                                      setSelectedMonth(mo);
-                                      setSalarySubTab('schedule');
-                                    }}
+                                  <span
                                     style={{
-                                      ...smallBtn,
-                                      background: '#EFF6FF',
-                                      color: '#1D4ED8',
-                                      display: 'inline-flex',
-                                      alignItems: 'center',
-                                      gap: 4,
+                                      fontWeight: 800,
+                                      fontSize: 15,
+                                      color: '#0F172A',
                                     }}
                                   >
-                                    <Eye size={12} /> View Schedule
-                                  </button>
+                                    {mName} {yr}
+                                  </span>
+                                  <span
+                                    style={{
+                                      padding: '3px 9px',
+                                      borderRadius: 999,
+                                      fontSize: 10.5,
+                                      fontWeight: 700,
+                                      textTransform: 'capitalize',
+                                      background: statusBadgeStyle.bg,
+                                      color: statusBadgeStyle.color,
+                                    }}
+                                  >
+                                    {String(derivedStatus).replace(/_/g, ' ')}
+                                  </span>
                                 </div>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                    {payrollHistory.length === 0 && !loadingHistory && (
-                      <div
-                        style={{
-                          textAlign: 'center',
-                          padding: 40,
-                          color: '#9CA3AF',
-                        }}
-                      >
-                        No saved monthly records yet. Open &quot;Monthly
-                        Schedule&quot; and click &quot;Lock & Save
-                        Schedule&quot; to archive a month.
-                      </div>
-                    )}
+                                <div
+                                  style={{
+                                    fontSize: 11.5,
+                                    color: '#64748B',
+                                    marginTop: 2,
+                                  }}
+                                >
+                                  Ref: 360-PAYROLL-{yr}
+                                  {mo}
+                                  {lastDisbursedAt
+                                    ? ` · Last Disbursed: ${new Date(lastDisbursedAt).toLocaleString('en-NG')}`
+                                    : ''}
+                                  {batch?.triggeredBy
+                                    ? ` · By ${batch.triggeredBy}`
+                                    : ''}
+                                </div>
+                              </div>
+                            </div>
+
+                            {/* Key Financial & Transfer Counters */}
+                            <div
+                              style={{
+                                display: 'flex',
+                                flexWrap: 'wrap',
+                                gap: 14,
+                                alignItems: 'center',
+                                fontSize: 12,
+                              }}
+                            >
+                              <div>
+                                <div
+                                  style={{
+                                    fontSize: 10,
+                                    color: '#64748B',
+                                    fontWeight: 700,
+                                    textTransform: 'uppercase',
+                                  }}
+                                >
+                                  Gross
+                                </div>
+                                <div
+                                  style={{ fontWeight: 700, color: '#0F172A' }}
+                                >
+                                  ₦{totalGross.toLocaleString()}
+                                </div>
+                              </div>
+                              <div>
+                                <div
+                                  style={{
+                                    fontSize: 10,
+                                    color: '#6D28D9',
+                                    fontWeight: 700,
+                                    textTransform: 'uppercase',
+                                  }}
+                                >
+                                  Loan Ded.
+                                </div>
+                                <div
+                                  style={{ fontWeight: 700, color: '#6D28D9' }}
+                                >
+                                  {totalLoanDeductions > 0
+                                    ? `-₦${totalLoanDeductions.toLocaleString()}`
+                                    : '₦0'}
+                                </div>
+                              </div>
+                              <div>
+                                <div
+                                  style={{
+                                    fontSize: 10,
+                                    color: '#1E3A8A',
+                                    fontWeight: 700,
+                                    textTransform: 'uppercase',
+                                  }}
+                                >
+                                  Net Paid
+                                </div>
+                                <div
+                                  style={{
+                                    fontWeight: 900,
+                                    color: '#1E3A8A',
+                                    fontSize: 13.5,
+                                  }}
+                                >
+                                  ₦{totalNet.toLocaleString()}
+                                </div>
+                              </div>
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  gap: 5,
+                                  flexWrap: 'wrap',
+                                }}
+                              >
+                                <span
+                                  style={{
+                                    background: '#DCFCE7',
+                                    color: '#166534',
+                                    padding: '3px 8px',
+                                    borderRadius: 999,
+                                    fontSize: 11,
+                                    fontWeight: 700,
+                                  }}
+                                >
+                                  Paid: {paidCount}/{staffCount}
+                                </span>
+                                {processingCount > 0 && (
+                                  <span
+                                    style={{
+                                      background: '#DBEAFE',
+                                      color: '#1E40AF',
+                                      padding: '3px 8px',
+                                      borderRadius: 999,
+                                      fontSize: 11,
+                                      fontWeight: 700,
+                                    }}
+                                  >
+                                    Processing: {processingCount}
+                                  </span>
+                                )}
+                                {failedCount > 0 && (
+                                  <span
+                                    style={{
+                                      background: '#FEE2E2',
+                                      color: '#991B1B',
+                                      padding: '3px 8px',
+                                      borderRadius: 999,
+                                      fontSize: 11,
+                                      fontWeight: 700,
+                                    }}
+                                  >
+                                    Failed: {failedCount}
+                                  </span>
+                                )}
+                              </div>
+                              <div style={{ display: 'flex', gap: 6 }}>
+                                <button
+                                  type='button'
+                                  onClick={() =>
+                                    setExpandedHistoryMonths((prev) => ({
+                                      ...prev,
+                                      [monthStr]: !prev[monthStr],
+                                    }))
+                                  }
+                                  style={{
+                                    ...smallBtn,
+                                    background: isExpanded
+                                      ? '#1E293B'
+                                      : '#F1F5F9',
+                                    color: isExpanded ? '#FFFFFF' : '#334155',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 4,
+                                  }}
+                                >
+                                  {isExpanded ? 'Hide Breakdown' : 'Breakdown'}
+                                </button>
+                                <button
+                                  type='button'
+                                  onClick={() => {
+                                    if (yr) setSelectedYear(yr);
+                                    if (mo) setSelectedMonth(mo);
+                                    setSalarySubTab('schedule');
+                                  }}
+                                  style={{
+                                    ...smallBtn,
+                                    background: '#EFF6FF',
+                                    color: '#1D4ED8',
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    gap: 4,
+                                  }}
+                                >
+                                  <Eye size={12} /> View Schedule
+                                </button>
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Expandable Per-Staff Payment Breakdown */}
+                          {isExpanded && (
+                            <div
+                              style={{
+                                borderTop: '1px solid #E2E8F0',
+                                padding: 14,
+                                background: '#FFFFFF',
+                              }}
+                            >
+                              {records.length === 0 ? (
+                                <div
+                                  style={{
+                                    textAlign: 'center',
+                                    padding: '18px 12px',
+                                    color: '#64748B',
+                                    fontSize: 12.5,
+                                  }}
+                                >
+                                  Summary totals archived (Basic: ₦
+                                  {totalBasic.toLocaleString()} · Allowances: +₦
+                                  {totalAllowances.toLocaleString()} ·
+                                  Deductions: -₦
+                                  {totalDeductions.toLocaleString()}). Click{' '}
+                                  <strong>View Schedule</strong> to inspect
+                                  individual staff records for {mName} {yr}.
+                                </div>
+                              ) : (
+                                <>
+                                  <div
+                                    style={{
+                                      display: 'flex',
+                                      flexWrap: 'wrap',
+                                      justifyContent: 'space-between',
+                                      alignItems: 'center',
+                                      gap: 10,
+                                      marginBottom: 12,
+                                    }}
+                                  >
+                                    <div
+                                      style={{
+                                        position: 'relative',
+                                        flex: 1,
+                                        minWidth: 200,
+                                        maxWidth: 340,
+                                      }}
+                                    >
+                                      <Search
+                                        size={14}
+                                        style={{
+                                          position: 'absolute',
+                                          left: 10,
+                                          top: '50%',
+                                          transform: 'translateY(-50%)',
+                                          color: '#94A3B8',
+                                        }}
+                                      />
+                                      <input
+                                        type='text'
+                                        value={historySearch}
+                                        onChange={(e) =>
+                                          setHistorySearch(e.target.value)
+                                        }
+                                        placeholder='Search staff, ID, or transfer ref...'
+                                        style={{
+                                          ...inp,
+                                          paddingLeft: 32,
+                                          fontSize: 12,
+                                          background: '#F8FAFC',
+                                        }}
+                                      />
+                                    </div>
+                                    <div
+                                      style={{
+                                        display: 'flex',
+                                        gap: 6,
+                                        flexWrap: 'wrap',
+                                      }}
+                                    >
+                                      {(
+                                        [
+                                          'all',
+                                          'paid',
+                                          'processing',
+                                          'failed',
+                                          'pending',
+                                        ] as const
+                                      ).map((st) => (
+                                        <button
+                                          key={st}
+                                          type='button'
+                                          onClick={() =>
+                                            setHistoryStatusFilter(st)
+                                          }
+                                          style={{
+                                            ...smallBtn,
+                                            padding: '5px 10px',
+                                            fontSize: 11,
+                                            textTransform: 'capitalize',
+                                            background:
+                                              historyStatusFilter === st
+                                                ? '#1E293B'
+                                                : '#F1F5F9',
+                                            color:
+                                              historyStatusFilter === st
+                                                ? '#FFFFFF'
+                                                : '#475569',
+                                          }}
+                                        >
+                                          {st}
+                                        </button>
+                                      ))}
+                                    </div>
+                                  </div>
+
+                                  <div style={{ overflowX: 'auto' }}>
+                                    <table
+                                      style={{
+                                        width: '100%',
+                                        borderCollapse: 'collapse',
+                                        textAlign: 'left',
+                                        fontSize: 12,
+                                      }}
+                                    >
+                                      <thead>
+                                        <tr
+                                          style={{
+                                            background: '#F8FAFC',
+                                            borderBottom: '1.5px solid #E2E8F0',
+                                          }}
+                                        >
+                                          <th style={{ padding: '8px 10px' }}>
+                                            Staff
+                                          </th>
+                                          <th style={{ padding: '8px 10px' }}>
+                                            Bank &amp; Account
+                                          </th>
+                                          <th
+                                            style={{
+                                              padding: '8px 10px',
+                                              textAlign: 'right',
+                                            }}
+                                          >
+                                            Gross (₦)
+                                          </th>
+                                          <th
+                                            style={{
+                                              padding: '8px 10px',
+                                              textAlign: 'right',
+                                            }}
+                                          >
+                                            Loan Ded.
+                                          </th>
+                                          <th
+                                            style={{
+                                              padding: '8px 10px',
+                                              textAlign: 'right',
+                                            }}
+                                          >
+                                            Net Paid (₦)
+                                          </th>
+                                          <th
+                                            style={{
+                                              padding: '8px 10px',
+                                              textAlign: 'center',
+                                            }}
+                                          >
+                                            Paystack Status
+                                          </th>
+                                          <th style={{ padding: '8px 10px' }}>
+                                            Transfer Ref &amp; Paid At
+                                          </th>
+                                        </tr>
+                                      </thead>
+                                      <tbody>
+                                        {filteredRecords.map((r, idx) => {
+                                          const gross =
+                                            (Number(r.basicSalary) || 0) +
+                                            (Number(r.allowances) || 0);
+                                          const tStatus =
+                                            r.transferStatus ||
+                                            (r.status === 'paid'
+                                              ? 'success'
+                                              : 'not_initiated');
+                                          const tColor =
+                                            tStatus === 'success'
+                                              ? {
+                                                  bg: '#DCFCE7',
+                                                  fg: '#166534',
+                                                }
+                                              : tStatus === 'processing'
+                                                ? {
+                                                    bg: '#DBEAFE',
+                                                    fg: '#1E40AF',
+                                                  }
+                                                : tStatus === 'failed' ||
+                                                    tStatus === 'reversed'
+                                                  ? {
+                                                      bg: '#FEE2E2',
+                                                      fg: '#991B1B',
+                                                    }
+                                                  : {
+                                                      bg: '#F1F5F9',
+                                                      fg: '#475569',
+                                                    };
+                                          return (
+                                            <tr
+                                              key={
+                                                r._id ||
+                                                r.staffId ||
+                                                `${monthStr}-${idx}`
+                                              }
+                                              style={{
+                                                borderBottom:
+                                                  '1px solid #F1F5F9',
+                                              }}
+                                            >
+                                              <td
+                                                style={{ padding: '9px 10px' }}
+                                              >
+                                                <div
+                                                  style={{
+                                                    fontWeight: 700,
+                                                    color: '#0F172A',
+                                                  }}
+                                                >
+                                                  {r.staffName || 'Unknown'}
+                                                </div>
+                                                <div
+                                                  style={{
+                                                    fontSize: 10.5,
+                                                    color: '#64748B',
+                                                  }}
+                                                >
+                                                  {r.employeeId || '—'} ·{' '}
+                                                  {r.department ||
+                                                    r.role ||
+                                                    r.position ||
+                                                    'General'}
+                                                </div>
+                                              </td>
+                                              <td
+                                                style={{ padding: '9px 10px' }}
+                                              >
+                                                <div style={{ fontWeight: 600 }}>
+                                                  {r.bankName || '—'}
+                                                </div>
+                                                <div
+                                                  style={{
+                                                    fontFamily: 'monospace',
+                                                    fontSize: 11,
+                                                    color: '#0284C7',
+                                                  }}
+                                                >
+                                                  {r.accountNumber || '—'}
+                                                </div>
+                                              </td>
+                                              <td
+                                                style={{
+                                                  padding: '9px 10px',
+                                                  textAlign: 'right',
+                                                }}
+                                              >
+                                                ₦{gross.toLocaleString()}
+                                              </td>
+                                              <td
+                                                style={{
+                                                  padding: '9px 10px',
+                                                  textAlign: 'right',
+                                                }}
+                                              >
+                                                {Number(r.loanDeduction) > 0 ? (
+                                                  <div>
+                                                    <span
+                                                      style={{
+                                                        color: '#6D28D9',
+                                                        fontWeight: 700,
+                                                      }}
+                                                    >
+                                                      -₦
+                                                      {Number(
+                                                        r.loanDeduction,
+                                                      ).toLocaleString()}
+                                                    </span>
+                                                    {r.loanInstallmentLabel && (
+                                                      <div
+                                                        style={{
+                                                          fontSize: 10,
+                                                          color: '#7C3AED',
+                                                        }}
+                                                      >
+                                                        {r.loanInstallmentLabel}
+                                                      </div>
+                                                    )}
+                                                  </div>
+                                                ) : (
+                                                  <span
+                                                    style={{ color: '#94A3B8' }}
+                                                  >
+                                                    —
+                                                  </span>
+                                                )}
+                                              </td>
+                                              <td
+                                                style={{
+                                                  padding: '9px 10px',
+                                                  textAlign: 'right',
+                                                  fontWeight: 800,
+                                                  color: '#1E3A8A',
+                                                }}
+                                              >
+                                                ₦
+                                                {(
+                                                  Number(r.netSalary) || 0
+                                                ).toLocaleString()}
+                                              </td>
+                                              <td
+                                                style={{
+                                                  padding: '9px 10px',
+                                                  textAlign: 'center',
+                                                }}
+                                              >
+                                                <span
+                                                  style={{
+                                                    padding: '3px 8px',
+                                                    borderRadius: 999,
+                                                    fontSize: 10.5,
+                                                    fontWeight: 700,
+                                                    textTransform: 'capitalize',
+                                                    background: tColor.bg,
+                                                    color: tColor.fg,
+                                                  }}
+                                                >
+                                                  {String(tStatus).replace(
+                                                    /_/g,
+                                                    ' ',
+                                                  )}
+                                                </span>
+                                                {r.transferFailureReason && (
+                                                  <div
+                                                    style={{
+                                                      fontSize: 10,
+                                                      color: '#B91C1C',
+                                                      marginTop: 3,
+                                                      maxWidth: 160,
+                                                      marginInline: 'auto',
+                                                    }}
+                                                  >
+                                                    {r.transferFailureReason}
+                                                  </div>
+                                                )}
+                                              </td>
+                                              <td
+                                                style={{ padding: '9px 10px' }}
+                                              >
+                                                <div
+                                                  style={{
+                                                    fontFamily: 'monospace',
+                                                    fontSize: 11,
+                                                    color: '#334155',
+                                                  }}
+                                                >
+                                                  {r.transferReference || '—'}
+                                                </div>
+                                                <div
+                                                  style={{
+                                                    fontSize: 10.5,
+                                                    color: '#64748B',
+                                                  }}
+                                                >
+                                                  {r.paidAt
+                                                    ? new Date(
+                                                        r.paidAt,
+                                                      ).toLocaleString('en-NG')
+                                                    : 'Not paid yet'}
+                                                </div>
+                                              </td>
+                                            </tr>
+                                          );
+                                        })}
+                                        {filteredRecords.length === 0 && (
+                                          <tr>
+                                            <td
+                                              colSpan={7}
+                                              style={{
+                                                padding: 20,
+                                                textAlign: 'center',
+                                                color: '#94A3B8',
+                                              }}
+                                            >
+                                              No staff payment records match the
+                                              current filter.
+                                            </td>
+                                          </tr>
+                                        )}
+                                      </tbody>
+                                    </table>
+                                  </div>
+                                </>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>
@@ -7433,19 +8242,38 @@ export default function StaffsPage() {
                     Close
                   </button>
                   {reviewingLoan.status === 'pending' && (
-                    <LoaderButton
-                      loading={loanActionLoading}
-                      onClick={() => handleApproveLoan(reviewingLoan, true)}
-                      style={{
-                        ...btn,
-                        background: '#15803D',
-                        fontSize: 13,
-                        padding: '8px 18px',
-                      }}
-                    >
-                      <CheckCircle2 size={14} /> Approve &amp; Auto-Deduct in
-                      Salary
-                    </LoaderButton>
+                    <>
+                      <LoaderButton
+                        loading={loanActionLoading}
+                        onClick={() => handleApproveLoan(reviewingLoan, false)}
+                        style={{
+                          ...btn,
+                          background: '#15803D',
+                          fontSize: 13,
+                          padding: '8px 16px',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
+                        }}
+                      >
+                        <CheckCircle2 size={14} /> Approve Only
+                      </LoaderButton>
+                      <LoaderButton
+                        loading={loanActionLoading}
+                        onClick={() => handleApproveLoan(reviewingLoan, true)}
+                        style={{
+                          ...btn,
+                          background: '#2563EB',
+                          fontSize: 13,
+                          padding: '8px 16px',
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: 6,
+                        }}
+                      >
+                        <Banknote size={14} /> Approve &amp; Mark Disbursed
+                      </LoaderButton>
+                    </>
                   )}
                 </div>
               </div>
@@ -8807,7 +9635,7 @@ export default function StaffsPage() {
         )}
 
         {/* ── CONFIRM PAYSTACK BULK SALARY PAYOUT MODAL ──────────────────── */}
-        {showDisburseModal && payoutStatus && (
+        {showDisburseModal && payoutStatus && canManagePayroll && (
           <div style={overlayStyle}>
             <div
               style={{

@@ -72,7 +72,14 @@ export default function Home() {
       let revenue = 0;
       let minimartCount = 0;
       orders.documents.forEach((order: any) => {
-        if (order.totalAmount) revenue += order.totalAmount;
+        const status = String(order.status || "").toLowerCase();
+        const paymentStatus = String(order.paymentStatus || "").toLowerCase();
+        const isCountableRevenue =
+          status !== "cancelled" &&
+          (status === "completed" || paymentStatus === "paid");
+        if (order.totalAmount && isCountableRevenue) {
+          revenue += Number(order.totalAmount) || 0;
+        }
         if (order.orderType === "Mini Mart") minimartCount++;
       });
 
