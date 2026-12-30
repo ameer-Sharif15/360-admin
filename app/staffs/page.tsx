@@ -239,7 +239,7 @@ export type MonthlyPayrollRecord = {
 };
 
 const COLLECTION_KEY = 'STAFF_MEMBERS';
-const DIRECTOR_SIG_KEY = '360_director_signature_url';
+const DIRECTOR_SIG_KEY = '360_ceo_signature_url_v2';
 
 const MONTHS_LIST = [
   { value: '01', name: 'January' },
@@ -720,7 +720,7 @@ export default function StaffsPage() {
 
   useEffect(() => {
     const saved = localStorage.getItem(DIRECTOR_SIG_KEY);
-    setDirectorSigUrl(saved || '/signatures/official_signature_dark.png');
+    setDirectorSigUrl(saved || '/signatures/official_signature_dark.png?v=2');
   }, []);
 
   // Auto-clear alerts
@@ -11893,7 +11893,7 @@ export default function StaffsPage() {
                                 letterSpacing: 0.2,
                               }}
                             >
-                              Director
+                              CEO
                             </div>
                           </div>
 
@@ -11941,7 +11941,7 @@ export default function StaffsPage() {
                                 color: '#2E0D0A',
                               }}
                             >
-                              Tel: 08038923692
+                              Tel: 0901 842 2692
                             </div>
                           </div>
 

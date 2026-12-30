@@ -2001,7 +2001,7 @@ export default function GymManagementPage() {
                     {/* Bottom Signature / Stamp */}
                     <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-end" }}>
                       <div>
-                        <div style={{ fontSize: 7.5, color: "#64748B" }}>Club Support: +234 800 360 LIVE</div>
+                        <div style={{ fontSize: 7.5, color: "#64748B" }}>Club Support: 0901 842 2692</div>
                         <div style={{ fontSize: 7.5, color: "#64748B" }}>Keffi / Abuja, Nigeria</div>
                       </div>
 
@@ -2011,14 +2011,14 @@ export default function GymManagementPage() {
                           paddingBottom: 2, minHeight: 26,
                         }}>
                           <img
-                            src="/signatures/official_signature_gold.png"
-                            alt="Director of Athletics Signature"
+                            src="/signatures/official_signature_gold.png?v=2"
+                            alt="CEO Signature"
                             crossOrigin="anonymous"
                             style={{ height: 24, objectFit: "contain", display: "block" }}
                           />
                         </div>
                         <div style={{ fontSize: 7, color: "#94A3B8", textTransform: "uppercase", letterSpacing: 0.5, marginTop: 1 }}>
-                          Director of Athletics
+                          CEO
                         </div>
                       </div>
                     </div>
