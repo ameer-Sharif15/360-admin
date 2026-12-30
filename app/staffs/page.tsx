@@ -509,6 +509,12 @@ export default function StaffsPage() {
   const [editMonthStatus, setEditMonthStatus] = useState<
     'pending' | 'approved' | 'paid'
   >('pending');
+  const [editMonthEligible, setEditMonthEligible] = useState<boolean>(true);
+  const [editMonthIneligibleReason, setEditMonthIneligibleReason] =
+    useState<string>('');
+  const [togglingEligibleId, setTogglingEligibleId] = useState<string | null>(
+    null,
+  );
   const [savingMonthRecord, setSavingMonthRecord] = useState(false);
   const [monthSearchFilter, setMonthSearchFilter] = useState<string>('');
 
@@ -1947,7 +1953,71 @@ export default function StaffsPage() {
     setEditMonthAccountNumber(record.accountNumber || '');
     setEditMonthAccountName(record.accountName || record.staffName || '');
     setEditMonthStatus(record.status || 'pending');
+    setEditMonthEligible((record as any).salaryEligible !== false);
+    setEditMonthIneligibleReason((record as any).ineligibleReason || '');
     fetchPaystackBanks();
+  };
+
+  const handleToggleMonthEligibility = async (record: MonthlyPayrollRecord) => {
+    const sid = String(record.staffId || '');
+    if (!sid || togglingEligibleId) return;
+    const currentlyEligible = (record as any).salaryEligible !== false;
+    let reason = '';
+    if (currentlyEligible) {
+      const entered = window.prompt(
+        `Mark ${record.staffName} as NOT ELIGIBLE for ${selectedMonthName} ${selectedYear} salary?\n\nEnter reason (optional, e.g. Unpaid leave, Suspended, Resigned):`,
+        (record as any).ineligibleReason || '',
+      );
+      if (entered === null) return;
+      reason = entered.trim();
+    }
+    setTogglingEligibleId(sid);
+    const monthKey = `${selectedYear}-${selectedMonth}`;
+    const payload = {
+      staffId: record.staffId,
+      month: monthKey,
+      staffName: record.staffName,
+      phone: record.phone || '',
+      department: record.department,
+      position: record.position,
+      employeeId: record.employeeId,
+      bankName: record.bankName || '',
+      bankCode: record.bankCode || '',
+      accountNumber: record.accountNumber || '',
+      accountName: record.accountName || record.staffName || '',
+      basicSalary: Number(record.basicSalary) || 0,
+      allowances: Number(record.allowances) || 0,
+      deductions: Number(record.deductions) || 0,
+      loanId: record.loanId || '',
+      loanDeduction: record.loanDeduction || 0,
+      loanInstallmentLabel: record.loanInstallmentLabel || '',
+      deductionReason: record.deductionReason || '',
+      netSalary: Number(record.netSalary) || 0,
+      salaryEligible: !currentlyEligible,
+      ineligibleReason: currentlyEligible ? reason : '',
+      status: record.status || 'pending',
+    };
+    try {
+      await apiRequest('/api/payroll/staff', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      setMonthlyRecords((prev) =>
+        prev.map((r) =>
+          String(r.staffId) === sid ? { ...r, ...payload } : r,
+        ),
+      );
+      setSuccessMsg(
+        currentlyEligible
+          ? `${record.staffName} marked Not Eligible for ${selectedMonthName} ${selectedYear} salary.`
+          : `${record.staffName} restored to Eligible for ${selectedMonthName} ${selectedYear} salary.`,
+      );
+      fetchPayoutStatus(selectedYear, selectedMonth);
+    } catch (err: any) {
+      setError(err?.message || 'Failed to update salary eligibility.');
+    } finally {
+      setTogglingEligibleId(null);
+    }
   };
 
   const handleSaveMonthRecord = async (e: React.FormEvent) => {
@@ -1980,6 +2050,8 @@ export default function StaffsPage() {
       loanInstallmentLabel: editingMonthRecord.loanInstallmentLabel || '',
       deductionReason: editMonthDeductionReason,
       netSalary: netSalary,
+      salaryEligible: editMonthEligible,
+      ineligibleReason: editMonthEligible ? '' : editMonthIneligibleReason.trim(),
       status: editMonthStatus,
     };
 
@@ -5068,29 +5140,60 @@ export default function StaffsPage() {
                                     textAlign: 'center',
                                   }}
                                 >
-                                  <span
-                                    style={{
-                                      padding: '4px 9px',
-                                      borderRadius: 999,
-                                      fontSize: 11,
-                                      fontWeight: 700,
-                                      textTransform: 'capitalize',
-                                      background:
-                                        r.status === 'paid'
-                                          ? '#DCFCE7'
-                                          : r.status === 'approved'
-                                            ? '#DBEAFE'
-                                            : '#FEF3C7',
-                                      color:
-                                        r.status === 'paid'
-                                          ? '#166534'
-                                          : r.status === 'approved'
-                                            ? '#1E40AF'
-                                            : '#92400E',
-                                    }}
-                                  >
-                                    {r.status || 'pending'}
-                                  </span>
+                                  {(r as any).salaryEligible === false ? (
+                                    <div>
+                                      <span
+                                        style={{
+                                          padding: '4px 9px',
+                                          borderRadius: 999,
+                                          fontSize: 11,
+                                          fontWeight: 700,
+                                          background: '#F1F5F9',
+                                          color: '#475569',
+                                          border: '1px solid #CBD5E1',
+                                        }}
+                                      >
+                                        Not Eligible
+                                      </span>
+                                      {(r as any).ineligibleReason && (
+                                        <div
+                                          style={{
+                                            marginTop: 4,
+                                            fontSize: 10,
+                                            color: '#64748B',
+                                            maxWidth: 140,
+                                            marginInline: 'auto',
+                                          }}
+                                        >
+                                          {(r as any).ineligibleReason}
+                                        </div>
+                                      )}
+                                    </div>
+                                  ) : (
+                                    <span
+                                      style={{
+                                        padding: '4px 9px',
+                                        borderRadius: 999,
+                                        fontSize: 11,
+                                        fontWeight: 700,
+                                        textTransform: 'capitalize',
+                                        background:
+                                          r.status === 'paid'
+                                            ? '#DCFCE7'
+                                            : r.status === 'approved'
+                                              ? '#DBEAFE'
+                                              : '#FEF3C7',
+                                        color:
+                                          r.status === 'paid'
+                                            ? '#166534'
+                                            : r.status === 'approved'
+                                              ? '#1E40AF'
+                                              : '#92400E',
+                                      }}
+                                    >
+                                      {r.status || 'pending'}
+                                    </span>
+                                  )}
                                   {r.transferStatus &&
                                     r.transferStatus !== 'not_initiated' && (
                                       <div
@@ -5121,24 +5224,73 @@ export default function StaffsPage() {
                                     textAlign: 'center',
                                   }}
                                 >
-                                  <button
-                                    onClick={() => handleOpenEditMonthModal(r)}
+                                  <div
                                     style={{
-                                      ...smallBtn,
-                                      background: '#EFF6FF',
-                                      color: '#1D4ED8',
-                                      border: '1px solid #BFDBFE',
                                       display: 'inline-flex',
-                                      alignItems: 'center',
-                                      gap: 5,
-                                      fontWeight: 700,
-                                      padding: '7px 12px',
-                                      borderRadius: 7,
+                                      gap: 6,
+                                      flexWrap: 'wrap',
+                                      justifyContent: 'center',
                                     }}
-                                    title='Update monthly salary, deductions, bank details or status'
                                   >
-                                    <Edit size={13} /> Edit Month Record
-                                  </button>
+                                    {r.status !== 'paid' &&
+                                      r.transferStatus !== 'success' && (
+                                        <button
+                                          type='button'
+                                          disabled={
+                                            togglingEligibleId ===
+                                            String(r.staffId)
+                                          }
+                                          onClick={() =>
+                                            handleToggleMonthEligibility(r)
+                                          }
+                                          style={{
+                                            ...smallBtn,
+                                            background:
+                                              (r as any).salaryEligible === false
+                                                ? '#ECFDF5'
+                                                : '#FEF2F2',
+                                            color:
+                                              (r as any).salaryEligible === false
+                                                ? '#047857'
+                                                : '#B91C1C',
+                                            border:
+                                              (r as any).salaryEligible === false
+                                                ? '1px solid #A7F3D0'
+                                                : '1px solid #FECACA',
+                                            fontWeight: 700,
+                                            padding: '7px 10px',
+                                            borderRadius: 7,
+                                          }}
+                                          title={
+                                            (r as any).salaryEligible === false
+                                              ? 'Restore salary eligibility for this month'
+                                              : 'Mark staff as not eligible for salary this month'
+                                          }
+                                        >
+                                          {(r as any).salaryEligible === false
+                                            ? 'Restore Eligible'
+                                            : 'Not Eligible'}
+                                        </button>
+                                      )}
+                                    <button
+                                      onClick={() => handleOpenEditMonthModal(r)}
+                                      style={{
+                                        ...smallBtn,
+                                        background: '#EFF6FF',
+                                        color: '#1D4ED8',
+                                        border: '1px solid #BFDBFE',
+                                        display: 'inline-flex',
+                                        alignItems: 'center',
+                                        gap: 5,
+                                        fontWeight: 700,
+                                        padding: '7px 12px',
+                                        borderRadius: 7,
+                                      }}
+                                      title='Update monthly salary, deductions, bank details or status'
+                                    >
+                                      <Edit size={13} /> Edit Month Record
+                                    </button>
+                                  </div>
                                 </td>
                               </tr>
                             );
@@ -9558,6 +9710,71 @@ export default function StaffsPage() {
                       />
                     </label>
                   </div>
+                </div>
+
+                {/* Salary Eligibility for This Month */}
+                <div
+                  style={{
+                    background: editMonthEligible ? '#F0FDF4' : '#FEF2F2',
+                    border: editMonthEligible
+                      ? '1px solid #BBF7D0'
+                      : '1px solid #FECACA',
+                    borderRadius: 10,
+                    padding: 12,
+                    display: 'grid',
+                    gap: 8,
+                  }}
+                >
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      gap: 10,
+                    }}
+                  >
+                    <div>
+                      <div
+                        style={{
+                          fontWeight: 700,
+                          fontSize: 13,
+                          color: '#0F172A',
+                        }}
+                      >
+                        Eligible for {selectedMonthName} {selectedYear} Salary
+                      </div>
+                      <div style={{ fontSize: 11.5, color: '#64748B' }}>
+                        Disable to exclude this staff from receiving salary for
+                        this month only (excluded from Paystack payout).
+                      </div>
+                    </div>
+                    <button
+                      type='button'
+                      onClick={() => setEditMonthEligible((v) => !v)}
+                      style={{
+                        ...smallBtn,
+                        padding: '7px 12px',
+                        fontWeight: 800,
+                        borderRadius: 8,
+                        background: editMonthEligible ? '#16A34A' : '#DC2626',
+                        color: '#FFF',
+                        border: 'none',
+                      }}
+                    >
+                      {editMonthEligible ? '✓ Eligible' : '✕ Not Eligible'}
+                    </button>
+                  </div>
+                  {!editMonthEligible && (
+                    <input
+                      type='text'
+                      placeholder='Reason (e.g. Unpaid leave, Suspended, Resigned mid-month)...'
+                      value={editMonthIneligibleReason}
+                      onChange={(e) =>
+                        setEditMonthIneligibleReason(e.target.value)
+                      }
+                      style={{ ...inp, background: '#FFF' }}
+                    />
+                  )}
                 </div>
 
                 {/* Payment Status & Net Payout */}
