@@ -26,6 +26,7 @@ import {
   Dumbbell,
   ShieldCheck,
   Bot,
+  Star,
 } from 'lucide-react';
 
 const navLinks = [
@@ -44,6 +45,7 @@ const navLinks = [
   { name: 'Service (Cash Point)', href: '/services', icon: Wrench },
   { name: 'Rooms', href: '/rooms', icon: BedDouble },
   { name: 'Activities', href: '/activities', icon: Compass },
+  { name: 'Feedback & QR', href: '/feedback', icon: Star },
 ];
 
 function ProtectedLayout({ children }: { children: React.ReactNode }) {
