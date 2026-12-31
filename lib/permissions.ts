@@ -95,6 +95,12 @@ export const PERMISSION_CATALOG: PermissionDefinition[] = [
     description: 'Add, edit, and delete hotel activities, events, and leisure packages',
     group: 'Catalog & Operations',
   },
+  {
+    key: 'community:post',
+    label: 'Create Community Posts',
+    description: 'Publish announcements, photos, and updates to the Community Feed',
+    group: 'Catalog & Operations',
+  },
 
   // Gym & Fitness
   {
