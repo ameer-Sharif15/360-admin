@@ -2183,7 +2183,7 @@ export default function StaffsPage() {
         badge: 'BANK ADVICE',
       });
 
-      const currentRecords =
+      const rawRecords: any[] =
         monthlyRecords.length > 0
           ? monthlyRecords
           : staff.map((s) => ({
@@ -2200,15 +2200,32 @@ export default function StaffsPage() {
               allowances: Number(s.allowances) || 0,
               deductions: Number(s.deductions) || 0,
               deductionReason: s.deductionReason || '',
-              netSalary:
-                Number(s.netSalary) ||
-                Number(s.basicSalary || 0) +
-                  Number(s.allowances || 0) -
-                  Number(s.deductions || 0),
+              salaryEligible: true,
               status: 'pending' as const,
             }));
 
-      // Compute aggregates for this month
+      // Include ONLY eligible staff with positive net payout in Bank Credit Advice, sorted highest net first
+      const currentRecords = rawRecords
+        .filter((r) => {
+          if (r.salaryEligible === false) return false;
+          const gross = (Number(r.basicSalary) || 0) + (Number(r.allowances) || 0);
+          const ded = Number(r.deductions) || 0;
+          return Math.max(0, gross - ded) > 0;
+        })
+        .map((r) => {
+          const basic = Number(r.basicSalary) || 0;
+          const allow = Number(r.allowances) || 0;
+          const gross = basic + allow;
+          const appliedDed = Math.min(Number(r.deductions) || 0, gross);
+          const net = Math.max(0, gross - appliedDed);
+          return { ...r, basicSalary: basic, allowances: allow, deductions: appliedDed, netSalary: net };
+        })
+        .sort((a, b) => {
+          if (b.netSalary !== a.netSalary) return b.netSalary - a.netSalary;
+          return String(a.staffName || '').localeCompare(String(b.staffName || ''), undefined, { sensitivity: 'base' });
+        });
+
+      // Compute aggregates for this month (100% exact: Basic + Allowances - Deductions = Net)
       const totalBasic = currentRecords.reduce(
         (acc, r) => acc + (Number(r.basicSalary) || 0),
         0,
@@ -2461,7 +2478,7 @@ export default function StaffsPage() {
         'Net Salary (NGN)',
         'Payment Status',
       ];
-      const currentRecords =
+      const rawRecords: any[] =
         monthlyRecords.length > 0
           ? monthlyRecords
           : staff.map((s) => ({
@@ -2478,13 +2495,30 @@ export default function StaffsPage() {
               allowances: Number(s.allowances) || 0,
               deductions: Number(s.deductions) || 0,
               deductionReason: s.deductionReason || '',
-              netSalary:
-                Number(s.netSalary) ||
-                Number(s.basicSalary || 0) +
-                  Number(s.allowances || 0) -
-                  Number(s.deductions || 0),
+              salaryEligible: true,
               status: 'pending' as const,
             }));
+
+      // Export ONLY eligible staff with positive net payout, sorted highest net first (matches Net Bank Payout 100%)
+      const currentRecords = rawRecords
+        .filter((r) => {
+          if (r.salaryEligible === false) return false;
+          const gross = (Number(r.basicSalary) || 0) + (Number(r.allowances) || 0);
+          const ded = Number(r.deductions) || 0;
+          return Math.max(0, gross - ded) > 0;
+        })
+        .map((r) => {
+          const basic = Number(r.basicSalary) || 0;
+          const allow = Number(r.allowances) || 0;
+          const gross = basic + allow;
+          const appliedDed = Math.min(Number(r.deductions) || 0, gross);
+          const net = Math.max(0, gross - appliedDed);
+          return { ...r, basicSalary: basic, allowances: allow, deductions: appliedDed, netSalary: net };
+        })
+        .sort((a, b) => {
+          if (b.netSalary !== a.netSalary) return b.netSalary - a.netSalary;
+          return String(a.staffName || '').localeCompare(String(b.staffName || ''), undefined, { sensitivity: 'base' });
+        });
 
       const rows = currentRecords.map((r) => [
         `"${r.staffName || ''}"`,
@@ -2501,6 +2535,25 @@ export default function StaffsPage() {
         r.netSalary || 0,
         r.status || 'pending',
       ]);
+      const sumBasic = currentRecords.reduce((s, r) => s + r.basicSalary, 0);
+      const sumAllow = currentRecords.reduce((s, r) => s + r.allowances, 0);
+      const sumDed = currentRecords.reduce((s, r) => s + r.deductions, 0);
+      const sumNet = currentRecords.reduce((s, r) => s + r.netSalary, 0);
+      rows.push([
+        `"TOTAL (${currentRecords.length} Eligible Staff)"`,
+        '""',
+        '""',
+        '""',
+        '""',
+        '""',
+        '""',
+        sumBasic,
+        sumAllow,
+        sumDed,
+        '""',
+        sumNet,
+        '""',
+      ]);
       const csv =
         'data:text/csv;charset=utf-8,' +
         encodeURIComponent(
@@ -2516,6 +2569,105 @@ export default function StaffsPage() {
       document.body.removeChild(a);
       setSuccessMsg(
         `Payroll CSV for ${selectedMonthName} ${selectedYear} downloaded.`,
+      );
+    } finally {
+      setDownloadingCsv(false);
+    }
+  };
+
+  // Exact Paystack Dashboard Bulk Transfer CSV (matches Paystack's bulk-transfer.csv template)
+  const downloadPaystackBulkCSV = async () => {
+    setDownloadingCsv(true);
+    try {
+      const headers = [
+        'Transfer Amount',
+        'Transfer Note (Optional)',
+        'Transfer Reference (Optional)',
+        'Recipient Code (This overrides all other details if available)',
+        'Bank Code or Slug',
+        'Account Number',
+        'Account Name (Optional)',
+        'Email Address (Optional)',
+      ];
+      const staffEmailById = new Map<string, string>();
+      staff.forEach((s) => {
+        if (s.$id && s.email) staffEmailById.set(String(s.$id), s.email);
+      });
+
+      const rawRecords: any[] =
+        monthlyRecords.length > 0
+          ? monthlyRecords
+          : staff.map((s) => ({
+              staffId: s.$id,
+              staffName: s.name,
+              bankCode: s.bankCode || '',
+              accountNumber: s.accountNumber || '',
+              accountName: s.accountName || s.name,
+              paystackRecipientCode: s.paystackRecipientCode || '',
+              basicSalary: Number(s.basicSalary) || 0,
+              allowances: Number(s.allowances) || 0,
+              deductions: Number(s.deductions) || 0,
+              salaryEligible: true,
+            }));
+
+      const eligibleRows = rawRecords
+        .filter((r) => {
+          if (r.salaryEligible === false) return false;
+          if (r.status === 'paid' || r.transferStatus === 'success') return false;
+          const gross = (Number(r.basicSalary) || 0) + (Number(r.allowances) || 0);
+          const ded = Number(r.deductions) || 0;
+          return Math.max(0, gross - ded) > 0;
+        })
+        .map((r) => {
+          const basic = Number(r.basicSalary) || 0;
+          const allow = Number(r.allowances) || 0;
+          const gross = basic + allow;
+          const appliedDed = Math.min(Number(r.deductions) || 0, gross);
+          const net = Math.max(0, gross - appliedDed);
+          return { ...r, netSalary: net };
+        })
+        .sort((a, b) => {
+          if (b.netSalary !== a.netSalary) return b.netSalary - a.netSalary;
+          return String(a.staffName || '').localeCompare(String(b.staffName || ''), undefined, {
+            sensitivity: 'base',
+          });
+        });
+
+      const csvSafe = (val: string) => {
+        const s = String(val || '').replace(/"/g, '""');
+        return /[",\n]/.test(s) ? `"${s}"` : s;
+      };
+
+      const rows = eligibleRows.map((r, idx) => {
+        const cleanAcct = String(r.accountNumber || '').replace(/\D/g, '');
+        const ref = `SAL-${selectedYear}${selectedMonth}-${String(r.staffId || idx).slice(-6).toUpperCase()}`;
+        const note = `${selectedMonthName} ${selectedYear} Salary - ${r.staffName || ''}`;
+        const email = staffEmailById.get(String(r.staffId)) || '';
+        return [
+          r.netSalary,
+          csvSafe(note),
+          csvSafe(ref),
+          csvSafe(r.paystackRecipientCode || ''),
+          csvSafe(r.bankCode || ''),
+          cleanAcct,
+          csvSafe(r.accountName || r.staffName || ''),
+          csvSafe(email),
+        ].join(',');
+      });
+
+      const csvContent = [headers.join(','), ...rows].join('\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `paystack-bulk-transfer-${selectedYear}-${selectedMonth}.csv`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      const totalAmt = eligibleRows.reduce((s, r) => s + r.netSalary, 0);
+      setSuccessMsg(
+        `Paystack Bulk CSV downloaded: ${eligibleRows.length} eligible staff totaling ₦${totalAmt.toLocaleString()}. Ready to upload directly on Paystack Dashboard!`,
       );
     } finally {
       setDownloadingCsv(false);
@@ -4315,10 +4467,10 @@ export default function StaffsPage() {
                     marginTop: 4,
                   }}
                 >
-                  {currentMonthTotals.count} Persons
+                  {currentMonthTotals.eligibleCount} Eligible
                 </div>
                 <div style={{ fontSize: 11, color: '#94A3B8', marginTop: 2 }}>
-                  For {selectedMonthName} {selectedYear}
+                  {currentMonthTotals.count} total · {currentMonthTotals.excludedCount} excluded / ₦0
                 </div>
               </div>
 
@@ -4520,6 +4672,20 @@ export default function StaffsPage() {
                       }}
                     >
                       <FileDown size={14} /> Export Bank Advice (PDF)
+                    </LoaderButton>
+                    <LoaderButton
+                      loading={downloadingCsv}
+                      onClick={downloadPaystackBulkCSV}
+                      style={{
+                        ...btn,
+                        background: '#059669',
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                      }}
+                      title='Download exact Paystack Bulk Transfers upload CSV'
+                    >
+                      <Download size={14} /> Paystack Bulk CSV
                     </LoaderButton>
                     <LoaderButton
                       loading={downloadingCsv}
