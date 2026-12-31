@@ -520,6 +520,10 @@ export default function StaffsPage() {
   const [togglingEligibleId, setTogglingEligibleId] = useState<string | null>(
     null,
   );
+  const [excludeMonthModalRecord, setExcludeMonthModalRecord] =
+    useState<MonthlyPayrollRecord | null>(null);
+  const [excludeMonthReasonInput, setExcludeMonthReasonInput] =
+    useState<string>('');
   const [savingMonthRecord, setSavingMonthRecord] = useState(false);
   const [monthSearchFilter, setMonthSearchFilter] = useState<string>('');
 
@@ -2001,19 +2005,13 @@ export default function StaffsPage() {
     fetchPaystackBanks();
   };
 
-  const handleToggleMonthEligibility = async (record: MonthlyPayrollRecord) => {
+  const executeToggleMonthEligibility = async (
+    record: MonthlyPayrollRecord,
+    nextEligible: boolean,
+    reason = '',
+  ) => {
     const sid = String(record.staffId || '');
     if (!sid || togglingEligibleId) return;
-    const currentlyEligible = (record as any).salaryEligible !== false;
-    let reason = '';
-    if (currentlyEligible) {
-      const entered = window.prompt(
-        `Mark ${record.staffName} as NOT ELIGIBLE for ${selectedMonthName} ${selectedYear} salary?\n\nEnter reason (optional, e.g. Unpaid leave, Suspended, Resigned):`,
-        (record as any).ineligibleReason || '',
-      );
-      if (entered === null) return;
-      reason = entered.trim();
-    }
     setTogglingEligibleId(sid);
     const monthKey = `${selectedYear}-${selectedMonth}`;
     const payload = {
@@ -2036,8 +2034,8 @@ export default function StaffsPage() {
       loanInstallmentLabel: record.loanInstallmentLabel || '',
       deductionReason: record.deductionReason || '',
       netSalary: Number(record.netSalary) || 0,
-      salaryEligible: !currentlyEligible,
-      ineligibleReason: currentlyEligible ? reason : '',
+      salaryEligible: nextEligible,
+      ineligibleReason: nextEligible ? '' : reason.trim(),
       status: record.status || 'pending',
     };
     try {
@@ -2050,8 +2048,10 @@ export default function StaffsPage() {
           String(r.staffId) === sid ? { ...r, ...payload } : r,
         ),
       );
+      setExcludeMonthModalRecord(null);
+      setExcludeMonthReasonInput('');
       setSuccessMsg(
-        currentlyEligible
+        !nextEligible
           ? `${record.staffName} marked Not Eligible for ${selectedMonthName} ${selectedYear} salary.`
           : `${record.staffName} restored to Eligible for ${selectedMonthName} ${selectedYear} salary.`,
       );
@@ -2061,6 +2061,16 @@ export default function StaffsPage() {
     } finally {
       setTogglingEligibleId(null);
     }
+  };
+
+  const handleToggleMonthEligibility = async (record: MonthlyPayrollRecord) => {
+    const currentlyEligible = (record as any).salaryEligible !== false;
+    if (!currentlyEligible) {
+      await executeToggleMonthEligibility(record, true, '');
+      return;
+    }
+    setExcludeMonthReasonInput((record as any).ineligibleReason || '');
+    setExcludeMonthModalRecord(record);
   };
 
   const handleSaveMonthRecord = async (e: React.FormEvent) => {
@@ -2595,10 +2605,16 @@ export default function StaffsPage() {
       (acc, r) => acc + (Number(r.deductions) || 0),
       0,
     );
-    const totalNet = list.reduce(
-      (acc, r) => acc + (Number(r.netSalary) || 0),
-      0,
-    );
+    const totalNet = list.reduce((acc, r: any) => {
+      if (r.salaryEligible === false) return acc;
+      const computedNet = Math.max(
+        0,
+        (Number(r.basicSalary) || 0) +
+          (Number(r.allowances) || 0) -
+          (Number(r.deductions) || 0),
+      );
+      return acc + computedNet;
+    }, 0);
     return {
       count: list.length,
       totalBasic,
@@ -10059,6 +10075,83 @@ export default function StaffsPage() {
                   </LoaderButton>
                 </div>
               </form>
+            </div>
+          </div>
+        )}
+
+        {/* ── EXCLUDE MONTH SALARY MODAL (No window.prompt) ───────────── */}
+        {excludeMonthModalRecord && (
+          <div
+            style={overlayStyle}
+            onClick={() =>
+              !togglingEligibleId && setExcludeMonthModalRecord(null)
+            }
+          >
+            <div
+              style={{ ...modalStyle, maxWidth: 460 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginBottom: 14,
+                }}
+              >
+                <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#0F172A' }}>
+                  Exclude from {selectedMonthName} {selectedYear} Salary
+                </h3>
+                <button
+                  type='button'
+                  onClick={() => setExcludeMonthModalRecord(null)}
+                  style={{ ...smallBtn, padding: '6px 10px' }}
+                >
+                  ✕
+                </button>
+              </div>
+              <p style={{ margin: '0 0 12px', fontSize: 13, color: '#475569', lineHeight: 1.5 }}>
+                Mark <strong>{excludeMonthModalRecord.staffName}</strong> as{' '}
+                <strong>Not Eligible</strong> for {selectedMonthName} {selectedYear} salary? They will be excluded from Paystack payout for this month only.
+              </p>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
+                Reason (Optional)
+              </label>
+              <input
+                type='text'
+                value={excludeMonthReasonInput}
+                onChange={(e) => setExcludeMonthReasonInput(e.target.value)}
+                placeholder='e.g. Unpaid leave, Suspended, Resigned mid-month...'
+                style={{ ...inp, width: '100%', marginBottom: 16 }}
+                autoFocus
+              />
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+                <button
+                  type='button'
+                  disabled={Boolean(togglingEligibleId)}
+                  onClick={() => setExcludeMonthModalRecord(null)}
+                  style={{ ...smallBtn, padding: '9px 16px' }}
+                >
+                  Cancel
+                </button>
+                <LoaderButton
+                  loading={togglingEligibleId === String(excludeMonthModalRecord.staffId)}
+                  onClick={() =>
+                    executeToggleMonthEligibility(
+                      excludeMonthModalRecord,
+                      false,
+                      excludeMonthReasonInput,
+                    )
+                  }
+                  style={{
+                    ...btn,
+                    background: '#DC2626',
+                    padding: '9px 18px',
+                  }}
+                >
+                  Confirm Exclude
+                </LoaderButton>
+              </div>
             </div>
           </div>
         )}
