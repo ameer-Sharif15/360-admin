@@ -2578,48 +2578,63 @@ export default function StaffsPage() {
     }
   };
 
-  // Aggregates for current month
+  // Aggregates for current month — exact accounting:
+  // Total Basic + Total Allowances - Applied Deductions = Net Bank Payout (100% exact!)
   const currentMonthTotals = useMemo(() => {
-    const list =
+    const list: any[] =
       monthlyRecords.length > 0
         ? monthlyRecords
         : staff.map((s) => ({
             basicSalary: Number(s.basicSalary) || 0,
             allowances: Number(s.allowances) || 0,
             deductions: Number(s.deductions) || 0,
-            netSalary:
-              Number(s.netSalary) ||
-              Number(s.basicSalary || 0) +
-                Number(s.allowances || 0) -
-                Number(s.deductions || 0),
+            salaryEligible: true,
           }));
-    const totalBasic = list.reduce(
-      (acc, r) => acc + (Number(r.basicSalary) || 0),
-      0,
-    );
-    const totalAllowances = list.reduce(
-      (acc, r) => acc + (Number(r.allowances) || 0),
-      0,
-    );
-    const totalDeductions = list.reduce(
-      (acc, r) => acc + (Number(r.deductions) || 0),
-      0,
-    );
-    const totalNet = list.reduce((acc, r: any) => {
-      if (r.salaryEligible === false) return acc;
-      const computedNet = Math.max(
-        0,
-        (Number(r.basicSalary) || 0) +
-          (Number(r.allowances) || 0) -
-          (Number(r.deductions) || 0),
-      );
-      return acc + computedNet;
-    }, 0);
+
+    let eligibleCount = 0;
+    let excludedCount = 0;
+    let totalBasic = 0;
+    let totalAllowances = 0;
+    let totalAppliedDeductions = 0;
+    let totalCarryoverLoans = 0;
+    let totalNet = 0;
+
+    for (const r of list) {
+      const basic = Number(r.basicSalary) || 0;
+      const allow = Number(r.allowances) || 0;
+      const gross = basic + allow;
+      const rawDed = Number(r.deductions) || 0;
+
+      if (r.salaryEligible === false) {
+        excludedCount += 1;
+        continue;
+      }
+
+      const appliedDed = Math.min(rawDed, gross);
+      const carryover = Math.max(0, rawDed - gross);
+      const net = Math.max(0, gross - appliedDed);
+
+      if (net <= 0) {
+        excludedCount += 1;
+      } else {
+        eligibleCount += 1;
+      }
+
+      totalBasic += basic;
+      totalAllowances += allow;
+      totalAppliedDeductions += appliedDed;
+      totalCarryoverLoans += carryover;
+      totalNet += net;
+    }
+
     return {
       count: list.length,
+      eligibleCount,
+      excludedCount,
       totalBasic,
       totalAllowances,
-      totalDeductions,
+      totalDeductions: totalAppliedDeductions,
+      totalCarryoverLoans,
       totalNet,
     };
   }, [monthlyRecords, staff]);
@@ -4399,7 +4414,9 @@ export default function StaffsPage() {
                   -₦{currentMonthTotals.totalDeductions.toLocaleString()}
                 </div>
                 <div style={{ fontSize: 11, color: '#F87171', marginTop: 2 }}>
-                  Month-specific adjustments
+                  {currentMonthTotals.totalCarryoverLoans > 0
+                    ? `Applied this month (+₦${currentMonthTotals.totalCarryoverLoans.toLocaleString()} loan carried over)`
+                    : 'Applied this month'}
                 </div>
               </div>
 
