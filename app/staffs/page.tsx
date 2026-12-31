@@ -364,6 +364,11 @@ export default function StaffsPage() {
   const [docStaffSearch, setDocStaffSearch] = useState('');
   const [docFileSearch, setDocFileSearch] = useState('');
   const [togglingStatusId, setTogglingStatusId] = useState<string | null>(null);
+  const [statusModalTarget, setStatusModalTarget] = useState<{
+    member: StaffMember;
+    nextStatus: 'suspended' | 'disabled';
+  } | null>(null);
+  const [statusReasonInput, setStatusReasonInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
@@ -777,20 +782,11 @@ export default function StaffsPage() {
     fetchStaff();
   }, [clientBundle]);
 
-  const handleSetStaffStatus = async (
+  const executeStaffStatusUpdate = async (
     member: StaffMember,
     nextStatus: 'active' | 'suspended' | 'disabled',
+    reason = '',
   ) => {
-    let reason = '';
-    if (nextStatus !== 'active') {
-      const verb = nextStatus === 'suspended' ? 'Suspend' : 'Disable';
-      const promptRes = window.prompt(
-        `${verb} ${member.name}? Enter optional reason (dashboard access will be blocked):`,
-        member.statusReason || '',
-      );
-      if (promptRes === null) return; // cancelled
-      reason = promptRes.trim();
-    }
     setTogglingStatusId(member.$id);
     setError(null);
     try {
@@ -799,19 +795,33 @@ export default function StaffsPage() {
         body: JSON.stringify({
           employmentStatus: nextStatus,
           active: nextStatus === 'active',
-          reason,
+          reason: reason.trim(),
         }),
       });
       setSuccessMsg(
         res?.message ||
           `${member.name} has been ${nextStatus === 'active' ? 'activated' : nextStatus}.`,
       );
+      setStatusModalTarget(null);
+      setStatusReasonInput('');
       await fetchStaff();
     } catch (err: any) {
       setError('Status update failed: ' + err.message);
     } finally {
       setTogglingStatusId(null);
     }
+  };
+
+  const handleSetStaffStatus = async (
+    member: StaffMember,
+    nextStatus: 'active' | 'suspended' | 'disabled',
+  ) => {
+    if (nextStatus === 'active') {
+      await executeStaffStatusUpdate(member, 'active', '');
+      return;
+    }
+    setStatusReasonInput(member.statusReason || '');
+    setStatusModalTarget({ member, nextStatus });
   };
 
   const handleToggleStaffStatus = async (member: StaffMember) => {
@@ -3882,11 +3892,25 @@ export default function StaffsPage() {
                                   borderRadius: 999,
                                   fontSize: 12,
                                   fontWeight: 700,
-                                  background: m.active ? '#DCFCE7' : '#FEE2E2',
-                                  color: m.active ? '#15803D' : '#B91C1C',
+                                  background:
+                                    m.employmentStatus === 'suspended'
+                                      ? '#FEF3C7'
+                                      : m.active
+                                        ? '#DCFCE7'
+                                        : '#FEE2E2',
+                                  color:
+                                    m.employmentStatus === 'suspended'
+                                      ? '#92400E'
+                                      : m.active
+                                        ? '#15803D'
+                                        : '#B91C1C',
                                 }}
                               >
-                                {m.active ? 'Active' : 'Disabled'}
+                                {m.employmentStatus === 'suspended'
+                                  ? 'Suspended'
+                                  : m.active
+                                    ? 'Active'
+                                    : 'Disabled'}
                               </span>
                               {!m.active && m.statusReason && (
                                 <div
@@ -10035,6 +10059,91 @@ export default function StaffsPage() {
                   </LoaderButton>
                 </div>
               </form>
+            </div>
+          </div>
+        )}
+
+        {/* ── SUSPEND / DISABLE STAFF MODAL (No window.prompt) ─────────── */}
+        {statusModalTarget && (
+          <div
+            style={overlayStyle}
+            onClick={() => !togglingStatusId && setStatusModalTarget(null)}
+          >
+            <div
+              style={{ ...modalStyle, maxWidth: 460 }}
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'space-between',
+                  alignItems: 'center',
+                  marginBottom: 14,
+                }}
+              >
+                <h3 style={{ margin: 0, fontSize: 17, fontWeight: 800, color: '#0F172A' }}>
+                  {statusModalTarget.nextStatus === 'suspended'
+                    ? 'Suspend Staff Member'
+                    : 'Disable Staff Member'}
+                </h3>
+                <button
+                  type='button'
+                  onClick={() => setStatusModalTarget(null)}
+                  style={{ ...smallBtn, padding: '6px 10px' }}
+                >
+                  ✕
+                </button>
+              </div>
+              <p style={{ margin: '0 0 12px', fontSize: 13, color: '#475569', lineHeight: 1.5 }}>
+                You are about to{' '}
+                <strong>
+                  {statusModalTarget.nextStatus === 'suspended' ? 'suspend' : 'disable'}
+                </strong>{' '}
+                <strong>{statusModalTarget.member.name}</strong>. Their dashboard access and ID verification will be blocked immediately.
+              </p>
+              <label style={{ display: 'block', fontSize: 12, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
+                Reason (Optional)
+              </label>
+              <input
+                type='text'
+                value={statusReasonInput}
+                onChange={(e) => setStatusReasonInput(e.target.value)}
+                placeholder='e.g. Disciplinary suspension, Resigned, Policy violation...'
+                style={{ ...inp, width: '100%', marginBottom: 16 }}
+                autoFocus
+              />
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+                <button
+                  type='button'
+                  disabled={Boolean(togglingStatusId)}
+                  onClick={() => setStatusModalTarget(null)}
+                  style={{ ...smallBtn, padding: '9px 16px' }}
+                >
+                  Cancel
+                </button>
+                <LoaderButton
+                  loading={togglingStatusId === statusModalTarget.member.$id}
+                  onClick={() =>
+                    executeStaffStatusUpdate(
+                      statusModalTarget.member,
+                      statusModalTarget.nextStatus,
+                      statusReasonInput,
+                    )
+                  }
+                  style={{
+                    ...btn,
+                    background:
+                      statusModalTarget.nextStatus === 'suspended'
+                        ? '#D97706'
+                        : '#DC2626',
+                    padding: '9px 18px',
+                  }}
+                >
+                  {statusModalTarget.nextStatus === 'suspended'
+                    ? 'Confirm Suspend'
+                    : 'Confirm Disable'}
+                </LoaderButton>
+              </div>
             </div>
           </div>
         )}
