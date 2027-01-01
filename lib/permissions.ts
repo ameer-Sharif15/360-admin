@@ -171,6 +171,12 @@ export const PERMISSION_CATALOG: PermissionDefinition[] = [
     description: 'Add/edit/delete inventory stock, supply logs & AI table extraction',
     group: 'Staff & Management',
   },
+  {
+    key: 'sellers:track_sales',
+    label: 'Track Seller Sales & Remaining Stock',
+    description: 'View seller sales records (Cash, POS/Transfer, Paystack) and track issued vs sold vs remaining stock per seller',
+    group: 'Staff & Management',
+  },
 
   // Executive & Admin
   {
@@ -229,6 +235,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<string, string[]> = {
     'staff:requests',
     'payroll:manage',
     'inventory:manage',
+    'sellers:track_sales',
     'communication:broadcast',
     'users:manage',
   ],
@@ -255,6 +262,7 @@ export const ROLE_DEFAULT_PERMISSIONS: Record<string, string[]> = {
     'staff:requests',
     'payroll:manage',
     'inventory:manage',
+    'sellers:track_sales',
     'communication:broadcast',
     'users:manage',
   ],
@@ -381,7 +389,7 @@ export const ADMIN_ROUTE_PERMISSIONS: Record<string, string[]> = {
   '/attendance': ['attendance:manage'],
   '/orders': ['orders:view_rooms', 'orders:view_kitchen', 'orders:view_services', 'orders:view_minimart', 'orders:confirm', 'orders:cancel'],
   '/minimart': ['kitchen:manage'],
-  '/inventory': ['inventory:manage'],
+  '/inventory': ['inventory:manage', 'sellers:track_sales'],
   '/services': ['services:manage'],
   '/rooms': ['rooms:manage'],
   '/activities': ['activities:manage', 'services:manage'],

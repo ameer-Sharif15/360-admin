@@ -632,19 +632,38 @@ export default function OrdersPage() {
     }
   };
 
-  // Search + type filter (client-side)
+  // Search + department + type filter (client-side)
+  const [deptTab, setDeptTab] = useState<"all" | "reception" | "kitchen" | "sellers" | "services">("all");
   const q = searchQuery.toLowerCase().trim();
   const orderTypes = [...new Set(orders.map((o) => o.orderType).filter(Boolean))];
+  const classifyOrderDept = (o: any): "reception" | "kitchen" | "sellers" | "services" => {
+    const t = String(o.orderType || "").toLowerCase();
+    const isSeller =
+      t.includes("mart") ||
+      t.includes("seller") ||
+      Boolean(o.orderDetails?.recordedBySeller) ||
+      Boolean(o.orderDetails?.sellerId) ||
+      Boolean(o.sellerId);
+    if (isSeller) return "sellers";
+    if (t.includes("room")) return "reception";
+    if (t.includes("kitchen") || t.includes("food") || t.includes("restaurant") || t.includes("dining") || t.includes("meal") || t.includes("dish")) {
+      return "kitchen";
+    }
+    return "services";
+  };
   const filteredOrders = orders.filter((o) => {
+    const matchDept = deptTab === "all" || classifyOrderDept(o) === deptTab;
     const matchType = typeFilter === "all" || o.orderType === typeFilter;
-    if (!q) return matchType;
+    if (!matchDept || !matchType) return false;
+    if (!q) return true;
     const cust = getCustomerInfo(o);
     const haystack = [
       o.$id, cust.name, cust.email, cust.phone, o.orderType,
+      (o.orderDetails as any)?.sellerName,
       o.roomNumber, o.location, o.branchName, o.deliveryAddress,
       o.status, o.totalAmount?.toString(),
     ].join(" ").toLowerCase();
-    return matchType && haystack.includes(q);
+    return haystack.includes(q);
   });
 
   const totalRevenue = orders.filter((o) => o.status === "completed").reduce((a, o) => a + (o.totalAmount || 0), 0);
@@ -774,6 +793,40 @@ export default function OrdersPage() {
             {error}
           </div>
         )}
+
+        {/* ── Separated Department Tabs ─────────────────────────────────── */}
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+          {(
+            [
+              { key: "all", label: `All Orders (${orders.length})` },
+              { key: "reception", label: `Reception / Rooms (${orders.filter((o) => classifyOrderDept(o) === "reception").length})` },
+              { key: "kitchen", label: `Kitchen / Food (${orders.filter((o) => classifyOrderDept(o) === "kitchen").length})` },
+              { key: "sellers", label: `Selling Points / Sellers (${orders.filter((o) => classifyOrderDept(o) === "sellers").length})` },
+              { key: "services", label: `Service / Cash Point (${orders.filter((o) => classifyOrderDept(o) === "services").length})` },
+            ] as const
+          ).map((t) => {
+            const active = deptTab === t.key;
+            return (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => setDeptTab(t.key)}
+                style={{
+                  padding: "8px 14px",
+                  borderRadius: 10,
+                  border: `1.5px solid ${active ? "#FF7F50" : "#E5E7EB"}`,
+                  background: active ? "#FF7F50" : "#FFFFFF",
+                  color: active ? "#FFFFFF" : "#374151",
+                  fontWeight: 800,
+                  fontSize: 12.5,
+                  cursor: "pointer",
+                }}
+              >
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
 
         {/* ── Search & Filter Bar ─────────────────────────────────────────── */}
         <div style={{ background: "#fff", padding: "16px 20px", borderRadius: 14, boxShadow: "0 2px 8px rgba(0,0,0,0.06)", display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>

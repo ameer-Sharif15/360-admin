@@ -15,6 +15,8 @@ import {
   CheckCircle2,
   Lock,
   X,
+  Upload,
+  TrendingUp,
 } from "lucide-react";
 
 type StoreId = "store_1" | "store_2";
@@ -50,15 +52,30 @@ const UNIT_TYPES = [
 const formatNaira = (n: number) => `₦${Number(n || 0).toLocaleString("en-NG")}`;
 
 export default function InventoryPage() {
-  const [activeTab, setActiveTab] = useState<"store_1" | "store_2" | "issued">("store_1");
+  const [activeTab, setActiveTab] = useState<"store_1" | "store_2" | "issued" | "sales">("store_1");
   const [items, setItems] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
   const [recipients, setRecipients] = useState<any[]>([]);
   const [issuedRecords, setIssuedRecords] = useState<any[]>([]);
   const [issuedSummary, setIssuedSummary] = useState<any>(null);
+  const [salesReport, setSalesReport] = useState<any>(null);
+  const [salesSellerFilter, setSalesSellerFilter] = useState("all");
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [toast, setToast] = useState<{ text: string; type: "success" | "error" } | null>(null);
+
+  // Bulk Upload modal
+  const [showBulkModal, setShowBulkModal] = useState(false);
+  const [bulkMode, setBulkMode] = useState<"paste" | "table">("paste");
+  const [bulkStore, setBulkStore] = useState<StoreId>("store_1");
+  const [bulkCategory, setBulkCategory] = useState("");
+  const [bulkUnit, setBulkUnit] = useState("packs");
+  const [bulkText, setBulkText] = useState("");
+  const [bulkRows, setBulkRows] = useState<
+    Array<{ name: string; quantitySupplied: string; unit: string; totalSupplyCostNaira: string }>
+  >([]);
 
   // Filters
   const [selectedCategory, setSelectedCategory] = useState("all");
@@ -68,6 +85,7 @@ export default function InventoryPage() {
 
   // Category modal + inline category creator
   const [showCatModal, setShowCatModal] = useState(false);
+  const [editingCat, setEditingCat] = useState<any | null>(null);
   const [newCatName, setNewCatName] = useState("");
   const [newCatStore, setNewCatStore] = useState<StoreId>("store_1");
   const [inlineNewCat, setInlineNewCat] = useState(false);
@@ -106,24 +124,26 @@ export default function InventoryPage() {
     setTimeout(() => setToast(null), 3500);
   };
 
-  const loadAll = useCallback(async () => {
-    setLoading(true);
+  const loadAll = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
     try {
-      const [invRes, catRes, recRes, issRes] = await Promise.all([
+      const [invRes, catRes, recRes, issRes, salesRes] = await Promise.all([
         apiRequest<any>("/api/inventory"),
         apiRequest<any>("/api/inventory/categories"),
         apiRequest<any>("/api/inventory/recipients").catch(() => ({ documents: [] })),
         apiRequest<any>("/api/inventory/issued").catch(() => ({ documents: [], summary: null })),
+        apiRequest<any>("/api/inventory/seller-sales").catch(() => null),
       ]);
       setItems(invRes?.documents || []);
       setCategories(catRes?.documents || []);
       setRecipients(recRes?.documents || []);
       setIssuedRecords(issRes?.documents || []);
       setIssuedSummary(issRes?.summary || null);
+      setSalesReport(salesRes || null);
     } catch (err: any) {
       flash(err?.message || "Failed to load inventory", "error");
     } finally {
-      setLoading(false);
+      if (!silent) setLoading(false);
     }
   }, []);
 
@@ -198,6 +218,95 @@ export default function InventoryPage() {
     setShowItemModal(true);
   };
 
+  const openBulkModal = (storeId: StoreId) => {
+    const cats = categories.filter((c) => (c.storeId || "store_1") === storeId);
+    setBulkStore(storeId);
+    setBulkCategory(cats[0]?.name || (storeId === "store_1" ? "Drinks & Beverages" : "Foodstuff"));
+    setBulkUnit("packs");
+    setBulkMode("paste");
+    setBulkText("");
+    setBulkRows(
+      Array.from({ length: 5 }, () => ({
+        name: "",
+        quantitySupplied: "",
+        unit: "packs",
+        totalSupplyCostNaira: "",
+      }))
+    );
+    setShowBulkModal(true);
+  };
+
+  const parseBulkLines = (raw: string, defaultUnit: string) => {
+    return raw
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((line) => {
+        const parts = line.split(/[,\t|]+/).map((p) => p.trim());
+        const name = parts[0] || "";
+        const qty = parts[1] && !Number.isNaN(Number(parts[1])) ? parts[1] : "";
+        const cost = parts[2] && !Number.isNaN(Number(parts[2])) ? parts[2] : "";
+        return { name, quantitySupplied: qty, unit: defaultUnit, totalSupplyCostNaira: cost };
+      })
+      .filter((r) => r.name && r.name.toLowerCase() !== "name" && r.name.toLowerCase() !== "item name");
+  };
+
+  const handleBulkCsvFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const content = String(reader.result || "");
+      const parsed = parseBulkLines(content, bulkUnit);
+      if (parsed.length === 0) {
+        flash("No valid item rows found in CSV file", "error");
+        return;
+      }
+      setBulkRows(parsed);
+      setBulkMode("table");
+      flash(`Loaded ${parsed.length} items from CSV — review & click Upload All`);
+    };
+    reader.readAsText(file);
+    e.target.value = "";
+  };
+
+  const handleBulkSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const rowsToSave =
+      bulkMode === "paste"
+        ? parseBulkLines(bulkText, bulkUnit)
+        : bulkRows.filter((r) => r.name.trim());
+    if (rowsToSave.length === 0) {
+      flash("Enter at least one item name to upload", "error");
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await apiRequest<any>("/api/inventory/bulk", {
+        method: "POST",
+        body: JSON.stringify({
+          storeId: bulkStore,
+          category: bulkCategory.trim() || (bulkStore === "store_1" ? "Drinks & Beverages" : "Foodstuff"),
+          unit: bulkUnit,
+          items: rowsToSave.map((r) => ({
+            name: r.name.trim(),
+            quantitySupplied: Number(r.quantitySupplied) || 0,
+            quantity: Number(r.quantitySupplied) || 0,
+            unit: r.unit || bulkUnit,
+            totalSupplyCostNaira: Number(r.totalSupplyCostNaira) || 0,
+          })),
+        }),
+      });
+      setShowBulkModal(false);
+      flash(res?.message || `Uploaded ${rowsToSave.length} items!`);
+      await loadAll(true);
+    } catch (err: any) {
+      flash(err?.message || "Bulk upload failed", "error");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const openEditItem = (it: any) => {
     setEditingItem(it);
     setItemForm({
@@ -233,18 +342,51 @@ export default function InventoryPage() {
     if (!newCatName.trim()) return;
     setBusy(true);
     try {
-      await apiRequest("/api/inventory/categories", {
-        method: "POST",
-        body: JSON.stringify({ name: newCatName.trim(), storeId: newCatStore }),
-      });
+      if (editingCat?._id) {
+        await apiRequest(`/api/inventory/categories/${editingCat._id}`, {
+          method: "PUT",
+          body: JSON.stringify({ name: newCatName.trim(), storeId: newCatStore }),
+        });
+        flash("Category updated!");
+      } else {
+        await apiRequest("/api/inventory/categories", {
+          method: "POST",
+          body: JSON.stringify({ name: newCatName.trim(), storeId: newCatStore }),
+        });
+        flash("Category created!");
+      }
+      setEditingCat(null);
       setNewCatName("");
-      setShowCatModal(false);
-      flash("Category created!");
-      await loadAll();
+      await loadAll(true);
     } catch (err: any) {
-      flash(err?.message || "Failed to create category", "error");
+      flash(err?.message || "Failed to save category", "error");
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleDeleteCategory = async (cat: any) => {
+    const key = `cat-${cat._id}`;
+    if (confirmDeleteId !== key) {
+      setConfirmDeleteId(key);
+      return;
+    }
+    setConfirmDeleteId(null);
+    setBusyId(key);
+    try {
+      await apiRequest(`/api/inventory/categories/${cat._id}`, { method: "DELETE" });
+      setCategories((prev) => prev.filter((c) => c._id !== cat._id));
+      if (selectedCategory === cat.name) setSelectedCategory("all");
+      if (editingCat?._id === cat._id) {
+        setEditingCat(null);
+        setNewCatName("");
+      }
+      flash(`Category "${cat.name}" deleted`);
+      await loadAll(true);
+    } catch (err: any) {
+      flash(err?.message || "Failed to delete category", "error");
+    } finally {
+      setBusyId(null);
     }
   };
 
@@ -285,7 +427,7 @@ export default function InventoryPage() {
         flash("Inventory item added!");
       }
       setShowItemModal(false);
-      await loadAll();
+      await loadAll(true);
     } catch (err: any) {
       flash(err?.message || "Failed to save item", "error");
     } finally {
@@ -294,16 +436,22 @@ export default function InventoryPage() {
   };
 
   const handleDeleteItem = async (it: any) => {
-    if (!window.confirm(`Delete "${it.name}" from inventory?`)) return;
-    setBusy(true);
+    const key = `item-${it._id}`;
+    if (confirmDeleteId !== key) {
+      setConfirmDeleteId(key);
+      return;
+    }
+    setConfirmDeleteId(null);
+    setBusyId(key);
     try {
       await apiRequest(`/api/inventory/${it._id}`, { method: "DELETE" });
-      flash("Item deleted");
-      await loadAll();
+      setItems((prev) => prev.filter((x) => x._id !== it._id));
+      flash(`"${it.name}" deleted`);
+      await loadAll(true);
     } catch (err: any) {
       flash(err?.message || "Delete failed", "error");
     } finally {
-      setBusy(false);
+      setBusyId(null);
     }
   };
 
@@ -328,7 +476,7 @@ export default function InventoryPage() {
       });
       setShowIssueModal(false);
       flash("Stock issued successfully!");
-      await loadAll();
+      await loadAll(true);
     } catch (err: any) {
       flash(err?.message || "Failed to issue stock", "error");
     } finally {
@@ -354,20 +502,25 @@ export default function InventoryPage() {
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <button
             onClick={() => {
+              setEditingCat(null);
+              setNewCatName("");
               setNewCatStore(currentStore);
               setShowCatModal(true);
             }}
             style={btnSecondary}
           >
-            <Tag size={15} /> + New Category
+            <Tag size={15} /> Manage Categories
           </button>
           <button onClick={() => openAddItem(currentStore)} style={btnDark}>
             <Plus size={15} /> Upload Item
           </button>
+          <button onClick={() => openBulkModal(currentStore)} style={{ ...btnSecondary, borderColor: "#2563EB", color: "#2563EB" }}>
+            <Upload size={15} /> Bulk Upload (20+)
+          </button>
           <button onClick={() => openIssueModalForItem()} style={btnPrimary}>
             <Send size={15} /> Issue to Seller / Dept
           </button>
-          <button onClick={loadAll} style={btnSecondary} title="Refresh">
+          <button onClick={() => loadAll(false)} style={btnSecondary} title="Refresh">
             <RefreshCw size={15} />
           </button>
         </div>
@@ -450,10 +603,35 @@ export default function InventoryPage() {
             Track items issued to Sellers, Reception, Kitchen &amp; Service (Cash Point)
           </div>
         </button>
+
+        <button
+          onClick={() => setActiveTab("sales")}
+          style={{
+            textAlign: "left",
+            padding: 16,
+            borderRadius: 14,
+            border: `2px solid ${activeTab === "sales" ? "#7C3AED" : "#E2E8F0"}`,
+            background: activeTab === "sales" ? "#F5F3FF" : "#FFFFFF",
+            cursor: "pointer",
+          }}
+        >
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <span style={{ fontWeight: 900, fontSize: 15, color: activeTab === "sales" ? "#7C3AED" : "#0F172A" }}>
+              <TrendingUp size={16} style={{ verticalAlign: "-3px", marginRight: 6 }} />
+              Seller Sales &amp; Remaining
+            </span>
+            <span style={{ fontSize: 12, fontWeight: 800, padding: "2px 8px", borderRadius: 999, background: "#fff", color: "#7C3AED" }}>
+              {Number(salesReport?.summary?.totalSoldQty || 0)} sold
+            </span>
+          </div>
+          <div style={{ fontSize: 12, color: "#64748B", marginTop: 4 }}>
+            Live Issued → Sold → Remaining stock &amp; Cash / POS / Paystack sales
+          </div>
+        </button>
       </div>
 
       {/* Store 1 or Store 2 Content */}
-      {activeTab !== "issued" ? (
+      {activeTab === "store_1" || activeTab === "store_2" ? (
         <>
           {/* Store KPIs */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, marginBottom: 16 }}>
@@ -487,13 +665,41 @@ export default function InventoryPage() {
                 All Categories
               </button>
               {storeCategories.map((c) => (
-                <button
-                  key={c._id}
-                  onClick={() => setSelectedCategory(c.name)}
-                  style={pillStyle(selectedCategory === c.name)}
-                >
-                  {c.icon ? `${c.icon} ` : ""}{c.name}
-                </button>
+                <div key={c._id} style={{ display: "inline-flex", alignItems: "center", gap: 2 }}>
+                  <button
+                    onClick={() => setSelectedCategory(c.name)}
+                    style={pillStyle(selectedCategory === c.name)}
+                  >
+                    {c.icon ? `${c.icon} ` : ""}{c.name}
+                  </button>
+                  <button
+                    type="button"
+                    title="Edit category"
+                    onClick={() => {
+                      setEditingCat(c);
+                      setNewCatName(c.name);
+                      setNewCatStore((c.storeId === "store_2" ? "store_2" : "store_1") as StoreId);
+                      setShowCatModal(true);
+                    }}
+                    style={{ ...miniBtn, padding: "4px 6px", background: "#EFF6FF", color: "#2563EB" }}
+                  >
+                    <Edit3 size={11} />
+                  </button>
+                  <button
+                    type="button"
+                    title="Delete category"
+                    disabled={busyId === `cat-${c._id}`}
+                    onClick={() => handleDeleteCategory(c)}
+                    style={{
+                      ...miniBtn,
+                      padding: "4px 7px",
+                      background: confirmDeleteId === `cat-${c._id}` ? "#DC2626" : "#FEF2F2",
+                      color: confirmDeleteId === `cat-${c._id}` ? "#fff" : "#DC2626",
+                    }}
+                  >
+                    {busyId === `cat-${c._id}` ? "..." : confirmDeleteId === `cat-${c._id}` ? "Confirm?" : <Trash2 size={11} />}
+                  </button>
+                </div>
               ))}
             </div>
             <div style={{ position: "relative", minWidth: 240 }}>
@@ -561,8 +767,16 @@ export default function InventoryPage() {
                           <button onClick={() => openEditItem(it)} style={{ ...miniBtn, background: "#EFF6FF", color: "#2563EB", marginRight: 6 }}>
                             <Edit3 size={12} />
                           </button>
-                          <button onClick={() => handleDeleteItem(it)} style={{ ...miniBtn, background: "#FEF2F2", color: "#DC2626" }}>
-                            <Trash2 size={12} />
+                          <button
+                            disabled={busyId === `item-${it._id}`}
+                            onClick={() => handleDeleteItem(it)}
+                            style={{
+                              ...miniBtn,
+                              background: confirmDeleteId === `item-${it._id}` ? "#DC2626" : "#FEF2F2",
+                              color: confirmDeleteId === `item-${it._id}` ? "#fff" : "#DC2626",
+                            }}
+                          >
+                            {busyId === `item-${it._id}` ? "Deleting..." : confirmDeleteId === `item-${it._id}` ? "Confirm?" : <Trash2 size={12} />}
                           </button>
                         </td>
                       </tr>
@@ -573,7 +787,7 @@ export default function InventoryPage() {
             </table>
           </div>
         </>
-      ) : (
+      ) : activeTab === "issued" ? (
         /* Issued Stock Ledger Tab */
         <>
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, marginBottom: 16 }}>
@@ -625,7 +839,7 @@ export default function InventoryPage() {
                   <th style={th}>Recipient</th>
                   <th style={th}>Store / Category</th>
                   <th style={th}>Item</th>
-                  <th style={th}>Qty Issued</th>
+                  <th style={th}>Issued / Sold / Left</th>
                   <th style={th}>Value Each</th>
                   <th style={th}>Total Value</th>
                   <th style={th}>MiniMart Status</th>
@@ -653,7 +867,16 @@ export default function InventoryPage() {
                       </td>
                       <td style={{ ...td, fontWeight: 800 }}>{r.itemName}</td>
                       <td style={td}>
-                        <strong>{r.quantityIssued}</strong> {r.unit}
+                        <div>
+                          <strong>{r.quantityIssued}</strong> {r.unit} issued
+                        </div>
+                        <div style={{ fontSize: 11, marginTop: 2 }}>
+                          <span style={{ color: "#EA580C", fontWeight: 800 }}>{Number(r.quantitySold || 0)} sold</span>
+                          {" • "}
+                          <span style={{ color: "#059669", fontWeight: 800 }}>
+                            {Math.max(0, Number(r.quantityIssued || 0) - Number(r.quantitySold || 0))} left
+                          </span>
+                        </div>
                       </td>
                       <td style={td}>{formatNaira(r.unitValueNaira)}</td>
                       <td style={{ ...td, fontWeight: 900, color: "#059669" }}>{formatNaira(r.totalValueNaira)}</td>
@@ -676,15 +899,388 @@ export default function InventoryPage() {
             </table>
           </div>
         </>
+      ) : null}
+
+      {activeTab === "sales" && (
+        <>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, marginBottom: 16 }}>
+            <div style={kpiCard}>
+              <div style={kpiLabel}>Issued → Sold → Remaining</div>
+              <div style={{ ...kpiVal, fontSize: 18 }}>
+                {Number(salesReport?.summary?.totalIssuedQty || 0)} →{" "}
+                <span style={{ color: "#EA580C" }}>{Number(salesReport?.summary?.totalSoldQty || 0)}</span> →{" "}
+                <span style={{ color: "#059669" }}>{Number(salesReport?.summary?.totalRemainingQty || 0)}</span>
+              </div>
+            </div>
+            <div style={kpiCard}>
+              <div style={kpiLabel}>Total Sales Revenue</div>
+              <div style={{ ...kpiVal, color: "#059669" }}>
+                {formatNaira(salesReport?.summary?.totalSalesRevenueNaira || 0)}
+              </div>
+            </div>
+            <div style={kpiCard}>
+              <div style={kpiLabel}>Cash Collected</div>
+              <div style={kpiVal}>{formatNaira(salesReport?.summary?.cashRevenueNaira || 0)}</div>
+            </div>
+            <div style={kpiCard}>
+              <div style={kpiLabel}>POS / Transfer</div>
+              <div style={{ ...kpiVal, color: "#2563EB" }}>
+                {formatNaira(salesReport?.summary?.posTransferRevenueNaira || 0)}
+              </div>
+            </div>
+            <div style={kpiCard}>
+              <div style={kpiLabel}>Paystack Online</div>
+              <div style={{ ...kpiVal, color: "#7C3AED" }}>
+                {formatNaira(salesReport?.summary?.paystackRevenueNaira || 0)}
+              </div>
+            </div>
+          </div>
+
+          <div style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 14, flexWrap: "wrap" }}>
+            <select
+              value={salesSellerFilter}
+              onChange={(e) => setSalesSellerFilter(e.target.value)}
+              style={{ ...inputStyle, width: 260 }}
+            >
+              <option value="all">All Sellers / Departments</option>
+              {(salesReport?.bySeller || []).map((s: any) => (
+                <option key={s.sellerId || s.sellerName} value={s.sellerId || s.sellerName}>
+                  {s.sellerName} ({s.departmentLabel})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div style={{ display: "grid", gap: 14, marginBottom: 20 }}>
+            {(salesReport?.bySeller || [])
+              .filter((s: any) => salesSellerFilter === "all" || (s.sellerId || s.sellerName) === salesSellerFilter)
+              .map((s: any) => (
+                <div key={s.sellerId || s.sellerName} style={{ background: "#fff", border: "1px solid #E2E8F0", borderRadius: 14, padding: 16 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 10, marginBottom: 10 }}>
+                    <div>
+                      <div style={{ fontWeight: 900, fontSize: 15, color: "#0F172A" }}>{s.sellerName}</div>
+                      <div style={{ fontSize: 11.5, color: "#64748B", fontWeight: 700 }}>{s.departmentLabel}</div>
+                    </div>
+                    <div style={{ display: "flex", gap: 12, flexWrap: "wrap", fontSize: 12, fontWeight: 800 }}>
+                      <span>Issued: {s.issuedQty}</span>
+                      <span style={{ color: "#EA580C" }}>Sold: {s.soldQty}</span>
+                      <span style={{ color: "#059669" }}>Remaining: {s.remainingQty}</span>
+                      <span style={{ color: "#0F172A" }}>Revenue: {formatNaira(s.totalRevenueNaira)}</span>
+                    </div>
+                  </div>
+                  <div style={{ display: "flex", gap: 12, flexWrap: "wrap", fontSize: 11.5, color: "#475569", marginBottom: 10 }}>
+                    <span>Cash: <strong>{formatNaira(s.cashRevenueNaira)}</strong></span>
+                    <span>POS/Transfer: <strong>{formatNaira(s.posTransferRevenueNaira)}</strong></span>
+                    <span>Paystack: <strong>{formatNaira(s.paystackRevenueNaira)}</strong></span>
+                    <span>Orders: <strong>{s.ordersCount}</strong></span>
+                  </div>
+                  {Array.isArray(s.items) && s.items.length > 0 && (
+                    <div style={{ overflowX: "auto" }}>
+                      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+                        <thead>
+                          <tr style={{ background: "#F8FAFC", borderBottom: "1px solid #E2E8F0", textAlign: "left", color: "#64748B" }}>
+                            <th style={{ padding: "8px 10px" }}>Item</th>
+                            <th style={{ padding: "8px 10px" }}>Issued</th>
+                            <th style={{ padding: "8px 10px" }}>Sold</th>
+                            <th style={{ padding: "8px 10px" }}>Remaining</th>
+                            <th style={{ padding: "8px 10px" }}>Selling Price</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {s.items.map((it: any) => (
+                            <tr key={it._id} style={{ borderBottom: "1px solid #F1F5F9" }}>
+                              <td style={{ padding: "8px 10px", fontWeight: 700 }}>{it.itemName}</td>
+                              <td style={{ padding: "8px 10px" }}>{it.quantityIssued} {it.unit}</td>
+                              <td style={{ padding: "8px 10px", color: "#EA580C", fontWeight: 800 }}>{it.quantitySold}</td>
+                              <td style={{ padding: "8px 10px", color: it.quantityRemaining <= 0 ? "#DC2626" : "#059669", fontWeight: 900 }}>
+                                {it.quantityRemaining} {it.unit}
+                              </td>
+                              <td style={{ padding: "8px 10px" }}>{formatNaira(it.sellingPriceNaira || it.unitValueNaira)}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              ))}
+          </div>
+
+          <div style={{ background: "#fff", borderRadius: 14, border: "1px solid #E2E8F0", overflowX: "auto" }}>
+            <div style={{ padding: "12px 14px", fontWeight: 900, fontSize: 14, borderBottom: "1px solid #E2E8F0" }}>
+              Recent Seller Sales Records ({(salesReport?.recentOrders || []).length})
+            </div>
+            <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
+              <thead>
+                <tr style={{ background: "#F8FAFC", borderBottom: "1px solid #E2E8F0", textAlign: "left", color: "#475569", fontSize: 11, textTransform: "uppercase" }}>
+                  <th style={th}>Date</th>
+                  <th style={th}>Seller</th>
+                  <th style={th}>Customer / Type</th>
+                  <th style={th}>Items</th>
+                  <th style={th}>Payment</th>
+                  <th style={th}>Amount</th>
+                  <th style={th}>Status</th>
+                </tr>
+              </thead>
+              <tbody>
+                {(salesReport?.recentOrders || []).length === 0 ? (
+                  <tr><td colSpan={7} style={{ padding: 28, textAlign: "center", color: "#94A3B8" }}>No seller sales recorded yet.</td></tr>
+                ) : (
+                  (salesReport?.recentOrders || []).map((o: any) => (
+                    <tr key={o._id} style={{ borderBottom: "1px solid #F1F5F9" }}>
+                      <td style={td}>{o.createdAt ? new Date(o.createdAt).toLocaleString() : "—"}</td>
+                      <td style={{ ...td, fontWeight: 800 }}>{o.orderDetails?.sellerName || "Seller"}</td>
+                      <td style={td}>
+                        <div>{o.orderDetails?.customerName || "Walk-in Customer"}</div>
+                        <div style={{ fontSize: 10.5, color: "#64748B", textTransform: "uppercase" }}>
+                          {o.orderDetails?.saleType === "end_of_day" ? "End-of-Day Record" : o.orderDetails?.recordedBySeller ? "Walk-in Sale" : "Online Order"}
+                        </div>
+                      </td>
+                      <td style={td}>
+                        {(o.items || []).map((i: any) => `${i.name} ×${i.quantity}`).join(", ")}
+                      </td>
+                      <td style={{ ...td, textTransform: "uppercase", fontWeight: 800 }}>
+                        {o.paymentMethod === "pos" ? "POS / Transfer" : o.paymentMethod || "Cash"}
+                      </td>
+                      <td style={{ ...td, fontWeight: 900, color: "#059669" }}>{formatNaira(o.totalAmount)}</td>
+                      <td style={td}>
+                        <span style={{
+                          padding: "3px 8px", borderRadius: 999, fontSize: 11, fontWeight: 800,
+                          background: o.paymentStatus === "paid" ? "#ECFDF5" : "#FEF3C7",
+                          color: o.paymentStatus === "paid" ? "#059669" : "#92400E",
+                        }}>
+                          {String(o.paymentStatus || o.status || "pending").toUpperCase()}
+                        </span>
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </>
       )}
 
-      {/* Create Category Modal */}
-      {showCatModal && (
-        <div style={modalBackdrop} onClick={() => setShowCatModal(false)}>
-          <form style={modalCard} onClick={(e) => e.stopPropagation()} onSubmit={handleSaveCategory}>
+      {/* Bulk Upload Modal (20+ items paste / table / CSV) */}
+      {showBulkModal && (
+        <div style={modalBackdrop}>
+          <form onSubmit={handleBulkSubmit} style={{ ...modalCard, maxWidth: 720, maxHeight: "90vh", overflowY: "auto" }}>
             <div style={modalHead}>
-              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 900 }}>New Store Category</h3>
-              <button type="button" onClick={() => setShowCatModal(false)} style={iconClose}><X size={18} /></button>
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 900 }}>
+                Bulk Upload Inventory Items (20+ at once)
+              </h3>
+              <button type="button" onClick={() => setShowBulkModal(false)} style={iconClose}><X size={18} /></button>
+            </div>
+            <p style={{ fontSize: 12, color: "#64748B", marginTop: 0 }}>
+              Upload a full list of item names now — you can leave Quantity &amp; Supply Cost blank and edit them anytime later.
+            </p>
+
+            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
+              <div>
+                <label style={labelStyle}>Store</label>
+                <select value={bulkStore} onChange={(e) => setBulkStore(e.target.value as StoreId)} style={inputStyle}>
+                  <option value="store_1">Store 1 — Drinks</option>
+                  <option value="store_2">Store 2 — Food Stuff</option>
+                </select>
+              </div>
+              <div>
+                <label style={labelStyle}>Category (existing or new)</label>
+                <input
+                  value={bulkCategory}
+                  onChange={(e) => setBulkCategory(e.target.value)}
+                  list="bulk-cat-list"
+                  placeholder="e.g. Soft Drinks"
+                  style={inputStyle}
+                />
+                <datalist id="bulk-cat-list">
+                  {categories.filter((c) => (c.storeId || "store_1") === bulkStore).map((c) => (
+                    <option key={c._id} value={c.name} />
+                  ))}
+                </datalist>
+              </div>
+              <div>
+                <label style={labelStyle}>Default Unit</label>
+                <select value={bulkUnit} onChange={(e) => setBulkUnit(e.target.value)} style={inputStyle}>
+                  {UNIT_TYPES.map((u) => <option key={u} value={u}>{u}</option>)}
+                </select>
+              </div>
+            </div>
+
+            <div style={{ display: "flex", gap: 8, marginTop: 14, marginBottom: 10, flexWrap: "wrap", alignItems: "center" }}>
+              <button type="button" onClick={() => setBulkMode("paste")} style={pillStyle(bulkMode === "paste")}>
+                Paste List (Quick)
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  if (bulkText.trim()) {
+                    const parsed = parseBulkLines(bulkText, bulkUnit);
+                    if (parsed.length > 0) setBulkRows(parsed);
+                  }
+                  setBulkMode("table");
+                }}
+                style={pillStyle(bulkMode === "table")}
+              >
+                Bulk Table Rows ({bulkRows.length})
+              </button>
+              <label style={{ ...btnSecondary, padding: "6px 12px", fontSize: 12, cursor: "pointer" }}>
+                <Upload size={13} /> Import CSV
+                <input type="file" accept=".csv,.txt" onChange={handleBulkCsvFile} style={{ display: "none" }} />
+              </label>
+            </div>
+
+            {bulkMode === "paste" ? (
+              <div>
+                <label style={labelStyle}>
+                  One item per line (just name, OR &quot;Name, Qty, Supply Cost ₦&quot;)
+                </label>
+                <textarea
+                  rows={10}
+                  value={bulkText}
+                  onChange={(e) => setBulkText(e.target.value)}
+                  placeholder={"Coca-Cola 50cl\nFanta 50cl, 20, 48000\nSprite 50cl, 15, 36000\nEva Water 75cl\nMaltina Can"}
+                  style={{ ...inputStyle, fontFamily: "monospace", fontSize: 12.5 }}
+                />
+                <div style={{ fontSize: 11.5, color: "#2563EB", fontWeight: 700, marginTop: 6 }}>
+                  Detected {parseBulkLines(bulkText, bulkUnit).length} items ready to upload
+                </div>
+              </div>
+            ) : (
+              <div>
+                <div style={{ maxHeight: 300, overflowY: "auto", border: "1px solid #E2E8F0", borderRadius: 10 }}>
+                  <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
+                    <thead>
+                      <tr style={{ background: "#F8FAFC", borderBottom: "1px solid #E2E8F0" }}>
+                        <th style={{ padding: 8, textAlign: "left" }}>Item Name *</th>
+                        <th style={{ padding: 8, width: 90 }}>Qty</th>
+                        <th style={{ padding: 8, width: 100 }}>Unit</th>
+                        <th style={{ padding: 8, width: 120 }}>Cost (₦)</th>
+                        <th style={{ padding: 8, width: 40 }}></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {bulkRows.map((row, idx) => (
+                        <tr key={idx} style={{ borderBottom: "1px solid #F1F5F9" }}>
+                          <td style={{ padding: 4 }}>
+                            <input
+                              value={row.name}
+                              onChange={(e) => {
+                                const next = [...bulkRows];
+                                next[idx] = { ...next[idx], name: e.target.value };
+                                setBulkRows(next);
+                              }}
+                              placeholder={`Item #${idx + 1}`}
+                              style={{ ...inputStyle, padding: "6px 8px", fontSize: 12 }}
+                            />
+                          </td>
+                          <td style={{ padding: 4 }}>
+                            <input
+                              type="number"
+                              value={row.quantitySupplied}
+                              onChange={(e) => {
+                                const next = [...bulkRows];
+                                next[idx] = { ...next[idx], quantitySupplied: e.target.value };
+                                setBulkRows(next);
+                              }}
+                              placeholder="0"
+                              style={{ ...inputStyle, padding: "6px 8px", fontSize: 12 }}
+                            />
+                          </td>
+                          <td style={{ padding: 4 }}>
+                            <select
+                              value={row.unit}
+                              onChange={(e) => {
+                                const next = [...bulkRows];
+                                next[idx] = { ...next[idx], unit: e.target.value };
+                                setBulkRows(next);
+                              }}
+                              style={{ ...inputStyle, padding: "6px 6px", fontSize: 12 }}
+                            >
+                              {UNIT_TYPES.map((u) => <option key={u} value={u}>{u}</option>)}
+                            </select>
+                          </td>
+                          <td style={{ padding: 4 }}>
+                            <input
+                              type="number"
+                              value={row.totalSupplyCostNaira}
+                              onChange={(e) => {
+                                const next = [...bulkRows];
+                                next[idx] = { ...next[idx], totalSupplyCostNaira: e.target.value };
+                                setBulkRows(next);
+                              }}
+                              placeholder="0"
+                              style={{ ...inputStyle, padding: "6px 8px", fontSize: 12 }}
+                            />
+                          </td>
+                          <td style={{ padding: 4, textAlign: "center" }}>
+                            <button
+                              type="button"
+                              onClick={() => setBulkRows(bulkRows.filter((_, i) => i !== idx))}
+                              style={{ background: "none", border: "none", color: "#DC2626", cursor: "pointer" }}
+                            >
+                              <X size={14} />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+                <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setBulkRows([
+                        ...bulkRows,
+                        ...Array.from({ length: 5 }, () => ({
+                          name: "",
+                          quantitySupplied: "",
+                          unit: bulkUnit,
+                          totalSupplyCostNaira: "",
+                        })),
+                      ])
+                    }
+                    style={{ ...btnSecondary, padding: "6px 10px", fontSize: 12 }}
+                  >
+                    + Add 5 Rows
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setBulkRows([
+                        ...bulkRows,
+                        ...Array.from({ length: 20 }, () => ({
+                          name: "",
+                          quantitySupplied: "",
+                          unit: bulkUnit,
+                          totalSupplyCostNaira: "",
+                        })),
+                      ])
+                    }
+                    style={{ ...btnSecondary, padding: "6px 10px", fontSize: 12 }}
+                  >
+                    + Add 20 Rows
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <button disabled={busy} type="submit" style={{ ...btnPrimary, width: "100%", justifyContent: "center", marginTop: 16 }}>
+              {busy ? "Uploading Items..." : "Upload All Items to Store"}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Create / Edit / Delete Category Modal */}
+      {showCatModal && (
+        <div style={modalBackdrop} onClick={() => { setShowCatModal(false); setEditingCat(null); }}>
+          <form style={{ ...modalCard, maxWidth: 500, maxHeight: "88vh", overflowY: "auto" }} onClick={(e) => e.stopPropagation()} onSubmit={handleSaveCategory}>
+            <div style={modalHead}>
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 900 }}>
+                {editingCat ? `Edit Category: ${editingCat.name}` : "Manage Store Categories"}
+              </h3>
+              <button type="button" onClick={() => { setShowCatModal(false); setEditingCat(null); }} style={iconClose}><X size={18} /></button>
             </div>
             <label style={labelStyle}>Store</label>
             <select
@@ -703,9 +1299,67 @@ export default function InventoryPage() {
               placeholder={newCatStore === "store_1" ? "e.g. Soft Drinks, Water, Energy Drinks" : "e.g. Rice & Grains, Cooking Oil, Spices"}
               style={inputStyle}
             />
-            <button disabled={busy} type="submit" style={{ ...btnPrimary, width: "100%", justifyContent: "center", marginTop: 14 }}>
-              {busy ? "Saving..." : "Create Category"}
-            </button>
+            <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+              {editingCat && (
+                <button
+                  type="button"
+                  onClick={() => { setEditingCat(null); setNewCatName(""); }}
+                  style={{ ...btnSecondary, flex: 1, justifyContent: "center" }}
+                >
+                  Cancel Edit
+                </button>
+              )}
+              <button disabled={busy} type="submit" style={{ ...btnPrimary, flex: 2, justifyContent: "center" }}>
+                {busy ? "Saving..." : editingCat ? "Save Category Changes" : "Create Category"}
+              </button>
+            </div>
+
+            <div style={{ marginTop: 18, borderTop: "1px solid #E2E8F0", paddingTop: 12 }}>
+              <div style={{ fontSize: 11.5, fontWeight: 800, color: "#64748B", textTransform: "uppercase", marginBottom: 8 }}>
+                Existing Categories in {newCatStore === "store_2" ? "Store 2" : "Store 1"}
+              </div>
+              <div style={{ display: "grid", gap: 6, maxHeight: 220, overflowY: "auto" }}>
+                {categories.filter((c) => (c.storeId || "store_1") === newCatStore).length === 0 ? (
+                  <div style={{ fontSize: 12, color: "#94A3B8" }}>No categories in this store yet.</div>
+                ) : (
+                  categories
+                    .filter((c) => (c.storeId || "store_1") === newCatStore)
+                    .map((c) => (
+                      <div key={c._id} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "8px 10px", borderRadius: 10, background: "#F8FAFC", border: "1px solid #E2E8F0" }}>
+                        <span style={{ fontSize: 13, fontWeight: 700, color: "#0F172A" }}>
+                          {c.icon ? `${c.icon} ` : ""}{c.name}
+                        </span>
+                        <div style={{ display: "flex", gap: 6 }}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingCat(c);
+                              setNewCatName(c.name);
+                              setNewCatStore((c.storeId === "store_2" ? "store_2" : "store_1") as StoreId);
+                            }}
+                            style={{ ...miniBtn, background: "#EFF6FF", color: "#2563EB" }}
+                          >
+                            <Edit3 size={12} /> Edit
+                          </button>
+                          <button
+                            type="button"
+                            disabled={busyId === `cat-${c._id}`}
+                            onClick={() => handleDeleteCategory(c)}
+                            style={{
+                              ...miniBtn,
+                              background: confirmDeleteId === `cat-${c._id}` ? "#DC2626" : "#FEF2F2",
+                              color: confirmDeleteId === `cat-${c._id}` ? "#fff" : "#DC2626",
+                            }}
+                          >
+                            <Trash2 size={12} />{" "}
+                            {busyId === `cat-${c._id}` ? "Deleting..." : confirmDeleteId === `cat-${c._id}` ? "Confirm?" : "Delete"}
+                          </button>
+                        </div>
+                      </div>
+                    ))
+                )}
+              </div>
+            </div>
           </form>
         </div>
       )}

@@ -50,9 +50,9 @@ type GymMember = {
     avatarUrl?: string;
   } | string;
   memberId?: string;
-  membershipType: "registration" | "daily" | "monthly" | "quarterly" | "annual" | string;
+  membershipType: "registration" | "daily" | "monthly" | "half_year" | "quarterly" | "annual" | string;
   startDate: string;
-  endDate: string;
+  endDate?: string;
   totalDays: number;
   daysRemaining: number;
   isActive: boolean;
@@ -90,11 +90,12 @@ type GymMember = {
 };
 
 const GYM_PLANS: Record<string, { label: string; price: number; days: number; color: string; badge: string }> = {
-  registration: { label: "One-Time Registration", price: 5000, days: 0, color: "#6366F1", badge: "Registered Member" },
-  daily: { label: "Daily Gym Pass", price: 1500, days: 1, color: "#F59E0B", badge: "Daily Guest" },
+  registration: { label: "Registration / Activation (Never Expires)", price: 5000, days: 0, color: "#6366F1", badge: "Lifetime Member" },
+  daily: { label: "Pay-Per-Visit (Cash Point Ticket)", price: 1500, days: 1, color: "#F59E0B", badge: "Cash Point Ticket" },
   monthly: { label: "Monthly Unlimited", price: 35000, days: 30, color: "#10B981", badge: "Monthly VIP" },
+  half_year: { label: "Half-Year (6 Months)", price: 190000, days: 180, color: "#0EA5E9", badge: "Half-Year Pro" },
   quarterly: { label: "Quarterly (3 Months)", price: 95000, days: 90, color: "#3B82F6", badge: "Quarterly Pro" },
-  annual: { label: "Annual Platinum Pass", price: 350000, days: 365, color: "#8B5CF6", badge: "Annual Platinum" },
+  annual: { label: "Yearly / Annual Pass", price: 350000, days: 365, color: "#8B5CF6", badge: "Annual Platinum" },
 };
 
 const FITNESS_GOALS = [
@@ -147,6 +148,14 @@ export default function GymManagementPage() {
   // Modals
   const [selectedMemberDossier, setSelectedMemberDossier] = useState<GymMember | null>(null);
   const [showRegisterModal, setShowRegisterModal] = useState(false);
+  const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
+  const [enrollTarget, setEnrollTarget] = useState<GymMember | null>(null);
+  const [enrollPlan, setEnrollPlan] = useState<string>("monthly");
+  const [enrollAmount, setEnrollAmount] = useState<number>(35000);
+  const [enrollStartDate, setEnrollStartDate] = useState(new Date().toISOString().split("T")[0]);
+  const [enrollPaymentMethod, setEnrollPaymentMethod] = useState<"cash" | "bank_transfer" | "pos">("cash");
+  const [enrollConfirmed, setEnrollConfirmed] = useState(true);
+  const [enrolling, setEnrolling] = useState(false);
   const [editingMember, setEditingMember] = useState<GymMember | null>(null);
   const [cardModalMember, setCardModalMember] = useState<GymMember | null>(null);
   const [cardSide, setCardSide] = useState<"front" | "back">("front");
@@ -164,6 +173,7 @@ export default function GymManagementPage() {
 
   // Registration Form State
   const [regFullName, setRegFullName] = useState("");
+  const [regEmail, setRegEmail] = useState("");
   const [regDob, setRegDob] = useState("");
   const [regPhone, setRegPhone] = useState("");
   const [regAddress, setRegAddress] = useState("");
@@ -173,10 +183,12 @@ export default function GymManagementPage() {
   const [regFocus, setRegFocus] = useState(FOCUS_AREAS[0]);
   const [regEmergencyName, setRegEmergencyName] = useState("");
   const [regEmergencyPhone, setRegEmergencyPhone] = useState("");
+  const [regEmergencyRelationship, setRegEmergencyRelationship] = useState("");
   const [regMedical, setRegMedical] = useState("");
-  const [regPlan, setRegPlan] = useState<string>("monthly");
-  const [regAmount, setRegAmount] = useState<number>(35000);
+  const [regPlan, setRegPlan] = useState<string>("registration");
+  const [regAmount, setRegAmount] = useState<number>(5000);
   const [regStartDate, setRegStartDate] = useState(new Date().toISOString().split("T")[0]);
+  const [regPaymentMethod, setRegPaymentMethod] = useState<"cash" | "bank_transfer" | "pos" | "unpaid">("cash");
   const [regAutoApprove, setRegAutoApprove] = useState(true);
   const [regPassportFile, setRegPassportFile] = useState<File | null>(null);
   const [regPassportPreview, setRegPassportPreview] = useState<string>("");
@@ -352,6 +364,7 @@ export default function GymManagementPage() {
 
       const payload = {
         fullName: regFullName,
+        email: regEmail.trim().toLowerCase(),
         dob: regDob,
         phone: regPhone,
         livingAddress: regAddress,
@@ -362,25 +375,39 @@ export default function GymManagementPage() {
         emergencyContact: {
           name: regEmergencyName,
           phone: regEmergencyPhone,
+          relationship: regEmergencyRelationship,
         },
         medicalNotes: regMedical,
         membershipType: regPlan,
         amount: regAmount,
         startDate: regStartDate,
+        paymentMethod: regAutoApprove ? regPaymentMethod : "unpaid",
         autoApprove: regAutoApprove,
         paymentConfirmed: regAutoApprove,
         passportPhoto: uploadedPassportUrl || regPassportPreview,
       };
 
-      await apiRequest("/api/gym/admin/create-member", {
-        method: "POST",
-        body: JSON.stringify(payload),
-      });
-
-      setSuccessMsg(`Member ${regFullName} registered successfully!`);
+      if (editingMemberId) {
+        const updated = await apiRequest(`/api/gym/memberships/${editingMemberId}`, {
+          method: "PATCH",
+          body: JSON.stringify(payload),
+        });
+        if (updated?._id) {
+          setMembers((prev) => prev.map((m) => (m._id === updated._id ? { ...m, ...updated } : m)));
+        }
+        setSuccessMsg(`✓ Updated ${regFullName} successfully!`);
+      } else {
+        const created = await apiRequest("/api/gym/admin/create-member", {
+          method: "POST",
+          body: JSON.stringify(payload),
+        });
+        if (created?._id) {
+          setMembers((prev) => [created, ...prev]);
+        }
+        setSuccessMsg(`✓ Member ${regFullName} registered successfully!`);
+      }
       setShowRegisterModal(false);
       resetRegisterForm();
-      fetchMembers();
       fetchStats();
     } catch (err: any) {
       setError("Registration failed: " + err.message);
@@ -390,7 +417,9 @@ export default function GymManagementPage() {
   };
 
   const resetRegisterForm = () => {
+    setEditingMemberId(null);
     setRegFullName("");
+    setRegEmail("");
     setRegDob("");
     setRegPhone("");
     setRegAddress("");
@@ -398,12 +427,14 @@ export default function GymManagementPage() {
     setRegWeight("");
     setRegEmergencyName("");
     setRegEmergencyPhone("");
+    setRegEmergencyRelationship("");
     setRegMedical("");
-    setRegPlan("monthly");
-    setRegAmount(35000);
+    setRegPlan("registration");
+    setRegAmount(5000);
     setRegStartDate(new Date().toISOString().split("T")[0]);
     setRegPassportFile(null);
     setRegPassportPreview("");
+    setRegPaymentMethod("cash");
     setRegAutoApprove(true);
   };
 
@@ -866,11 +897,11 @@ export default function GymManagementPage() {
                 }}
               >
                 <option value="all">All Plans</option>
-                <option value="registration">Registration (₦5,000)</option>
-                <option value="daily">Daily Pass (₦1,500)</option>
+                <option value="registration">Registration / Activation (₦5,000 · Never Expires)</option>
+                <option value="daily">Pay-Per-Visit Ticket (₦1,500)</option>
                 <option value="monthly">Monthly Sub (₦35,000)</option>
-                <option value="quarterly">Quarterly Sub (₦95,000)</option>
-                <option value="annual">Annual Sub (₦350,000)</option>
+                <option value="half_year">Half-Year / 6 Months (₦190,000)</option>
+                <option value="annual">Yearly / Annual Sub (₦350,000)</option>
               </select>
             </div>
           </div>
@@ -1052,12 +1083,27 @@ export default function GymManagementPage() {
 
                         {/* Dates & Validity */}
                         <td style={{ padding: "14px" }}>
-                          <div style={{ fontSize: 12, fontWeight: 700, color: "#1E293B" }}>
-                            {m.startDate} → {m.endDate}
-                          </div>
-                          <div style={{ fontSize: 11, color: isApproved ? "#059669" : "#64748B", marginTop: 2, fontWeight: 600 }}>
-                            {isApproved ? `${m.daysRemaining} days left` : "Not activated"}
-                          </div>
+                          {m.membershipType === "registration" ? (
+                            <>
+                              <div style={{ fontSize: 12, fontWeight: 800, color: "#4F46E5" }}>
+                                Lifetime (Never Expires)
+                              </div>
+                              <div style={{ fontSize: 11, color: isApproved ? "#059669" : "#64748B", marginTop: 2, fontWeight: 600 }}>
+                                {isApproved
+                                  ? `Registered ${m.startDate} • Cash Point Ticket or Plan`
+                                  : "Pending activation"}
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              <div style={{ fontSize: 12, fontWeight: 700, color: "#1E293B" }}>
+                                {m.startDate} → {m.endDate || "—"}
+                              </div>
+                              <div style={{ fontSize: 11, color: isApproved ? "#059669" : "#64748B", marginTop: 2, fontWeight: 600 }}>
+                                {isApproved ? `${m.daysRemaining} days left` : "Not activated"}
+                              </div>
+                            </>
+                          )}
                         </td>
 
                         {/* Payment & Status */}
@@ -1103,6 +1149,62 @@ export default function GymManagementPage() {
                                 <Check size={13} /> Approve
                               </LoaderButton>
                             )}
+
+                            {/* Edit Member Record */}
+                            <button
+                              onClick={() => {
+                                setEditingMemberId(m._id);
+                                setRegFullName(m.fullName || "");
+                                setRegEmail((m as any).email || (typeof m.userId === "object" ? m.userId?.email || "" : ""));
+                                setRegDob(m.dob || "");
+                                setRegPhone(m.phone || "");
+                                setRegAddress(m.livingAddress || "");
+                                setRegHeight(m.height || "");
+                                setRegWeight(m.weight || "");
+                                setRegGoal(m.goal || FITNESS_GOALS[0]);
+                                setRegFocus(m.focus || FOCUS_AREAS[0]);
+                                setRegEmergencyName(m.emergencyContact?.name || "");
+                                setRegEmergencyPhone(m.emergencyContact?.phone || "");
+                                setRegEmergencyRelationship(m.emergencyContact?.relationship || "");
+                                setRegMedical(m.medicalNotes || "");
+                                setRegPlan(m.membershipType || "registration");
+                                setRegAmount(Number(m.amount || 5000));
+                                setRegStartDate(m.startDate || new Date().toISOString().split("T")[0]);
+                                setRegPaymentMethod(((m as any).paymentMethod || "cash") as any);
+                                setRegAutoApprove(m.status === "approved");
+                                setRegPassportPreview(m.passportPhoto || "");
+                                setRegPassportFile(null);
+                                setShowRegisterModal(true);
+                              }}
+                              style={{
+                                padding: "6px 10px", borderRadius: 7, border: "1px solid #CBD5E1",
+                                background: "#F8FAFC", color: "#334155", fontSize: 12, fontWeight: 700,
+                                cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4,
+                              }}
+                              title="Edit Member Record"
+                            >
+                              Edit
+                            </button>
+
+                            {/* Enroll / Upgrade Plan */}
+                            <button
+                              onClick={() => {
+                                setEnrollTarget(m);
+                                setEnrollPlan("monthly");
+                                setEnrollAmount(35000);
+                                setEnrollStartDate(new Date().toISOString().split("T")[0]);
+                                setEnrollPaymentMethod("cash");
+                                setEnrollConfirmed(true);
+                              }}
+                              style={{
+                                padding: "6px 10px", borderRadius: 7, border: "1px solid #93C5FD",
+                                background: "#EFF6FF", color: "#1D4ED8", fontSize: 12, fontWeight: 800,
+                                cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4,
+                              }}
+                              title="Enroll member into Monthly, Half-Year, Yearly, or Pay-Per-Visit Ticket"
+                            >
+                              Enroll Plan
+                            </button>
 
                             {/* Generate / View Membership Card */}
                             {isApproved && (
@@ -1380,6 +1482,138 @@ export default function GymManagementPage() {
         )}
 
         {/* ════ MODAL 2: WALK-IN / MANUAL REGISTRATION ════ */}
+        {/* Enroll / Assign Plan Modal */}
+        {enrollTarget && (
+          <div
+            onClick={() => setEnrollTarget(null)}
+            style={{
+              position: "fixed", inset: 0, background: "rgba(15,23,42,0.6)", zIndex: 70,
+              display: "flex", alignItems: "center", justifyContent: "center", padding: 16,
+            }}
+          >
+            <form
+              onClick={(e) => e.stopPropagation()}
+              onSubmit={async (e) => {
+                e.preventDefault();
+                setEnrolling(true);
+                try {
+                  const updated = await apiRequest(`/api/gym/memberships/${enrollTarget._id}/enroll-plan`, {
+                    method: "POST",
+                    body: JSON.stringify({
+                      membershipType: enrollPlan,
+                      amount: enrollAmount,
+                      startDate: enrollStartDate,
+                      paymentMethod: enrollPaymentMethod,
+                      paymentConfirmed: enrollConfirmed,
+                    }),
+                  });
+                  if (updated?._id) {
+                    setMembers((prev) => prev.map((m) => (m._id === updated._id ? { ...m, ...updated } : m)));
+                  }
+                  setSuccessMsg(`✓ Enrolled ${enrollTarget.fullName} into ${GYM_PLANS[enrollPlan]?.label || enrollPlan}!`);
+                  setEnrollTarget(null);
+                  fetchStats();
+                } catch (err: any) {
+                  setError(err?.message || "Failed to enroll plan");
+                } finally {
+                  setEnrolling(false);
+                }
+              }}
+              style={{
+                background: "#fff", borderRadius: 16, padding: 22, width: "100%", maxWidth: 460,
+                boxShadow: "0 20px 50px rgba(0,0,0,0.25)", display: "flex", flexDirection: "column", gap: 12,
+              }}
+            >
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: 16, fontWeight: 900, color: "#0F172A" }}>Enroll Member in Plan</h3>
+                  <p style={{ margin: "2px 0 0", fontSize: 12, color: "#64748B" }}>
+                    {enrollTarget.fullName} ({enrollTarget.memberId || "Member"})
+                  </p>
+                </div>
+                <button type="button" onClick={() => setEnrollTarget(null)} style={{ border: "none", background: "none", cursor: "pointer", fontSize: 18 }}>×</button>
+              </div>
+
+              <div>
+                <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155", marginBottom: 4 }}>Choose Plan *</label>
+                <select
+                  value={enrollPlan}
+                  onChange={(e) => {
+                    const p = e.target.value;
+                    setEnrollPlan(p);
+                    setEnrollAmount(GYM_PLANS[p]?.price ?? 35000);
+                  }}
+                  style={{ width: "100%", padding: "10px 12px", borderRadius: 8, border: "1px solid #CBD5E1", fontSize: 13, fontWeight: 700 }}
+                >
+                  <option value="monthly">Monthly Plan (₦35,000 · 30 days)</option>
+                  <option value="half_year">Half-Year / 6 Months (₦190,000 · 180 days)</option>
+                  <option value="annual">Yearly / Annual Plan (₦350,000 · 365 days)</option>
+                  <option value="daily">Pay-Per-Visit Cash Point Ticket (₦1,500 · 1 day)</option>
+                </select>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                <div>
+                  <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155", marginBottom: 4 }}>Fee (₦)</label>
+                  <input
+                    type="number"
+                    value={enrollAmount}
+                    onChange={(e) => setEnrollAmount(Number(e.target.value))}
+                    style={{ width: "100%", padding: "10px 12px", borderRadius: 8, border: "1px solid #CBD5E1", fontSize: 13, fontWeight: 800, boxSizing: "border-box" }}
+                  />
+                </div>
+                <div>
+                  <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155", marginBottom: 4 }}>Start Date</label>
+                  <input
+                    type="date"
+                    value={enrollStartDate}
+                    onChange={(e) => setEnrollStartDate(e.target.value)}
+                    style={{ width: "100%", padding: "10px 12px", borderRadius: 8, border: "1px solid #CBD5E1", fontSize: 13, boxSizing: "border-box" }}
+                  />
+                </div>
+              </div>
+
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                <div>
+                  <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155", marginBottom: 4 }}>Payment Method</label>
+                  <select
+                    value={enrollPaymentMethod}
+                    onChange={(e) => setEnrollPaymentMethod(e.target.value as any)}
+                    style={{ width: "100%", padding: "9px 10px", borderRadius: 8, border: "1px solid #CBD5E1", fontSize: 12.5, fontWeight: 700 }}
+                  >
+                    <option value="cash">Cash Collected</option>
+                    <option value="bank_transfer">Bank Transfer</option>
+                    <option value="pos">POS Payment</option>
+                  </select>
+                </div>
+                <div>
+                  <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155", marginBottom: 4 }}>Fee Status</label>
+                  <select
+                    value={enrollConfirmed ? "confirmed" : "pending"}
+                    onChange={(e) => setEnrollConfirmed(e.target.value === "confirmed")}
+                    style={{ width: "100%", padding: "9px 10px", borderRadius: 8, border: "1px solid #CBD5E1", fontSize: 12.5, fontWeight: 700 }}
+                  >
+                    <option value="confirmed">✓ Confirmed — Start Now</option>
+                    <option value="pending">⏳ Save as Pending</option>
+                  </select>
+                </div>
+              </div>
+
+              <LoaderButton
+                loading={enrolling}
+                type="submit"
+                style={{
+                  marginTop: 6, padding: "11px 16px", borderRadius: 10, border: "none",
+                  background: "#2563EB", color: "#fff", fontWeight: 800, fontSize: 13, cursor: "pointer",
+                  width: "100%", justifyContent: "center",
+                }}
+              >
+                {enrollConfirmed ? "Confirm Payment & Start Plan" : "Save Plan as Pending"}
+              </LoaderButton>
+            </form>
+          </div>
+        )}
+
         {showRegisterModal && (
           <div style={{
             position: "fixed", inset: 0, zIndex: 9999,
@@ -1400,7 +1634,7 @@ export default function GymManagementPage() {
                 <div>
                   <h3 style={{ margin: 0, fontSize: 18, fontWeight: 900, color: "#0F172A", display: "flex", alignItems: "center", gap: 8 }}>
                     <Plus size={20} color="#FF7F50" />
-                    Register Walk-In Gym Member
+                    {editingMemberId ? "Edit Gym Member Record" : "Register Walk-In Gym Member"}
                   </h3>
                   <p style={{ margin: "3px 0 0", fontSize: 12.5, color: "#64748B" }}>
                     Submit complete membership application with passport photograph and physical metrics
@@ -1484,6 +1718,23 @@ export default function GymManagementPage() {
                         }}
                       />
                     </div>
+                  </div>
+
+                  {/* Member Email (auto-links customer's Web/App account) */}
+                  <div>
+                    <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155", marginBottom: 5 }}>
+                      Member Email (Used to link their Web &amp; App account)
+                    </label>
+                    <input
+                      type="email"
+                      placeholder="customer@email.com — when they sign up with this email, their Gym profile links automatically"
+                      value={regEmail}
+                      onChange={(e) => setRegEmail(e.target.value)}
+                      style={{
+                        width: "100%", padding: "10px 12px", borderRadius: 8, border: "1px solid #CBD5E1",
+                        fontSize: 13, outline: "none", boxSizing: "border-box",
+                      }}
+                    />
                   </div>
 
                   {/* Row 2: Phone & Address */}
@@ -1702,20 +1953,43 @@ export default function GymManagementPage() {
                     />
                   </div>
 
-                  {/* Auto-approve checkbox */}
-                  <label style={{
-                    display: "flex", alignItems: "center", gap: 10,
-                    padding: "10px 14px", background: "#EFF6FF", borderRadius: 8,
-                    cursor: "pointer", fontSize: 13, fontWeight: 700, color: "#1E40AF",
-                  }}>
-                    <input
-                      type="checkbox"
-                      checked={regAutoApprove}
-                      onChange={(e) => setRegAutoApprove(e.target.checked)}
-                      style={{ width: 17, height: 17 }}
-                    />
-                    <span>Payment Received & Confirmed (Activate Membership & Issue Card Immediately)</span>
-                  </label>
+                  {/* Payment Method & Activation Status */}
+                  <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, padding: 12, background: "#F8FAFC", borderRadius: 10, border: "1px solid #E2E8F0" }}>
+                    <div>
+                      <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155", marginBottom: 5 }}>
+                        Payment Method
+                      </label>
+                      <select
+                        value={regPaymentMethod}
+                        onChange={(e) => setRegPaymentMethod(e.target.value as any)}
+                        style={{
+                          width: "100%", padding: "9px 10px", borderRadius: 8, border: "1px solid #CBD5E1",
+                          fontSize: 12.5, fontWeight: 700, color: "#0F172A", background: "#fff",
+                        }}
+                      >
+                        <option value="cash">Cash Collected</option>
+                        <option value="bank_transfer">Bank Transfer</option>
+                        <option value="pos">POS Payment</option>
+                        <option value="unpaid">Not Paid Yet</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label style={{ display: "block", fontSize: 12, fontWeight: 700, color: "#334155", marginBottom: 5 }}>
+                        Activation Fee Status
+                      </label>
+                      <select
+                        value={regAutoApprove ? "confirmed" : "pending"}
+                        onChange={(e) => setRegAutoApprove(e.target.value === "confirmed")}
+                        style={{
+                          width: "100%", padding: "9px 10px", borderRadius: 8, border: "1px solid #CBD5E1",
+                          fontSize: 12.5, fontWeight: 700, color: regAutoApprove ? "#059669" : "#D97706", background: "#fff",
+                        }}
+                      >
+                        <option value="confirmed">✓ Confirmed Paid — Activate Now</option>
+                        <option value="pending">⏳ Pending — Confirm Payment Later</option>
+                      </select>
+                    </div>
+                  </div>
                 </div>
 
                 {/* Footer Buttons */}
@@ -1895,7 +2169,11 @@ export default function GymManagementPage() {
                         </div>
 
                         <div style={{ fontSize: 9, color: "#94A3B8", marginTop: 2 }}>
-                          Valid: <span style={{ color: "#10B981", fontWeight: 700 }}>{cardModalMember.startDate}</span> → <span style={{ color: "#FBBF24", fontWeight: 700 }}>{cardModalMember.endDate}</span>
+                          {cardModalMember.membershipType === "registration" ? (
+                            <>Valid: <span style={{ color: "#10B981", fontWeight: 700 }}>Lifetime Registration (Never Expires)</span></>
+                          ) : (
+                            <>Valid: <span style={{ color: "#10B981", fontWeight: 700 }}>{cardModalMember.startDate}</span> → <span style={{ color: "#FBBF24", fontWeight: 700 }}>{cardModalMember.endDate || "—"}</span></>
+                          )}
                         </div>
                       </div>
 
@@ -2186,8 +2464,10 @@ export default function GymManagementPage() {
                         <div style={{ fontSize: 11, color: "#94A3B8" }}>
                           ID: {scanResult.member.memberId || "360-GYM"} · {scanResult.member.membershipType?.toUpperCase()}
                         </div>
-                        <div style={{ fontSize: 11, color: "#FBBF24", fontWeight: 600, marginTop: 2 }}>
-                          {scanResult.member.daysRemaining ?? "—"} days remaining (expires {scanResult.member.endDate || "N/A"})
+                        <div style={{ fontSize: 11, color: scanResult.member.membershipType === "registration" ? "#10B981" : "#FBBF24", fontWeight: 600, marginTop: 2 }}>
+                          {scanResult.member.membershipType === "registration"
+                            ? "Lifetime Registration (Never Expires — Cash Point Ticket or Plan)"
+                            : `${scanResult.member.daysRemaining ?? "—"} days remaining (expires ${scanResult.member.endDate || "N/A"})`}
                         </div>
                       </div>
                     </div>

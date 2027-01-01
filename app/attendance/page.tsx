@@ -7,6 +7,7 @@ import { io } from "socket.io-client";
 import jsPDF from "jspdf";
 import autoTable from "jspdf-autotable";
 import { drawLetterhead, stampDocumentFooter } from "../../lib/pdfLetterhead";
+import AttendanceSettingsModal from "../../components/AttendanceSettingsModal";
 import {
   FileDown,
   ScanLine,
@@ -22,6 +23,7 @@ import {
   MessageCircle,
   Trash2,
   UserPlus,
+  Settings,
 } from "lucide-react";
 
 type WhatsAppScanner = {
@@ -154,6 +156,7 @@ export default function AttendancePage() {
   // WhatsApp Attendance Scanners State
   const [waScanners, setWaScanners] = useState<WhatsAppScanner[]>([]);
   const [showWaModal, setShowWaModal] = useState(false);
+  const [showSettingsModal, setShowSettingsModal] = useState(false);
   const [loadingScanners, setLoadingScanners] = useState(false);
   const [savingScanner, setSavingScanner] = useState(false);
   const [waSelectedStaffId, setWaSelectedStaffId] = useState("");
@@ -763,6 +766,21 @@ export default function AttendancePage() {
             }}
           >
             <ScanLine size={16} /> Desk Attendance Scanner
+          </button>
+
+          <button
+            onClick={() => setShowSettingsModal(true)}
+            style={{
+              ...buttonStyle,
+              background: "linear-gradient(135deg, #4F46E5 0%, #4338CA 100%)",
+              color: "#fff",
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 7,
+              boxShadow: "0 4px 12px rgba(79,70,229,0.28)",
+            }}
+          >
+            <Settings size={16} /> Rules & Settings
           </button>
 
           <button
@@ -1591,6 +1609,15 @@ export default function AttendancePage() {
           </div>
         </div>
       )}
+
+      <AttendanceSettingsModal
+        open={showSettingsModal}
+        onClose={() => setShowSettingsModal(false)}
+        selectedDate={endDate}
+        onChanged={() => {
+          fetchData();
+        }}
+      />
     </div>
   );
 }
