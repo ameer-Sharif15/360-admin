@@ -19,9 +19,14 @@ import {
   TrendingUp,
 } from "lucide-react";
 
-type StoreId = "store_1" | "store_2";
+type StoreId = string;
 
-const STORES: Record<StoreId, { label: string; subtitle: string; color: string; bg: string }> = {
+const DEFAULT_STORES = [
+  { _id: "store_1", key: "store_1", name: "Store 1 — Drinks & Beverages", description: "All drinks, water, juices, bar & beverage stock" },
+  { _id: "store_2", key: "store_2", name: "Store 2 — Food Stuff & Kitchen", description: "All food items, ingredients & kitchen supplies" },
+];
+
+const STORES: Record<string, { label: string; subtitle: string; color: string; bg: string }> = {
   store_1: {
     label: "Store 1 — Drinks & Beverages",
     subtitle: "All drinks, water, juices, bar & beverage stock",
@@ -52,7 +57,12 @@ const UNIT_TYPES = [
 const formatNaira = (n: number) => `₦${Number(n || 0).toLocaleString("en-NG")}`;
 
 export default function InventoryPage() {
-  const [activeTab, setActiveTab] = useState<"store_1" | "store_2" | "issued" | "sales">("store_1");
+  const [activeTab, setActiveTab] = useState<string>("store_1");
+  const [stores, setStores] = useState<any[]>(DEFAULT_STORES);
+  const [showStoreModal, setShowStoreModal] = useState(false);
+  const [editingStore, setEditingStore] = useState<any | null>(null);
+  const [storeNameInput, setStoreNameInput] = useState("");
+  const [storeDescInput, setStoreDescInput] = useState("");
   const [items, setItems] = useState<any[]>([]);
   const [categories, setCategories] = useState<any[]>([]);
   const [recipients, setRecipients] = useState<any[]>([]);
@@ -127,12 +137,13 @@ export default function InventoryPage() {
   const loadAll = useCallback(async (silent = false) => {
     if (!silent) setLoading(true);
     try {
-      const [invRes, catRes, recRes, issRes, salesRes] = await Promise.all([
+      const [invRes, catRes, recRes, issRes, salesRes, storesRes] = await Promise.all([
         apiRequest<any>("/api/inventory"),
         apiRequest<any>("/api/inventory/categories"),
         apiRequest<any>("/api/inventory/recipients").catch(() => ({ documents: [] })),
         apiRequest<any>("/api/inventory/issued").catch(() => ({ documents: [], summary: null })),
         apiRequest<any>("/api/inventory/seller-sales").catch(() => null),
+        apiRequest<any>("/api/inventory/stores").catch(() => ({ documents: [] })),
       ]);
       setItems(invRes?.documents || []);
       setCategories(catRes?.documents || []);
@@ -140,6 +151,9 @@ export default function InventoryPage() {
       setIssuedRecords(issRes?.documents || []);
       setIssuedSummary(issRes?.summary || null);
       setSalesReport(salesRes || null);
+      if (Array.isArray(storesRes?.documents) && storesRes.documents.length > 0) {
+        setStores(storesRes.documents);
+      }
     } catch (err: any) {
       flash(err?.message || "Failed to load inventory", "error");
     } finally {
@@ -151,7 +165,36 @@ export default function InventoryPage() {
     loadAll();
   }, [loadAll]);
 
-  const currentStore: StoreId = activeTab === "store_2" ? "store_2" : "store_1";
+  const currentStore: StoreId = activeTab === "issued" || activeTab === "sales" ? "store_1" : activeTab;
+
+  const handleSaveStore = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!storeNameInput.trim()) return;
+    setBusy(true);
+    try {
+      if (editingStore && editingStore._id && !["store_1", "store_2"].includes(editingStore._id)) {
+        await apiRequest(`/api/inventory/stores/${editingStore._id}`, {
+          method: "PUT",
+          body: JSON.stringify({ name: storeNameInput.trim(), description: storeDescInput.trim() }),
+        });
+        flash("Store updated!");
+      } else {
+        await apiRequest("/api/inventory/stores", {
+          method: "POST",
+          body: JSON.stringify({ name: storeNameInput.trim(), description: storeDescInput.trim() }),
+        });
+        flash("New store created!");
+      }
+      setEditingStore(null);
+      setStoreNameInput("");
+      setStoreDescInput("");
+      await loadAll(true);
+    } catch (err: any) {
+      flash(err?.message || "Failed to save store", "error");
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const storeCategories = useMemo(
     () => categories.filter((c) => (c.storeId || "store_1") === currentStore),
@@ -543,11 +586,39 @@ export default function InventoryPage() {
         </div>
       )}
 
-      {/* 3 Simple Tabs: Store 1 | Store 2 | Issued Stock */}
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 12, marginBottom: 20 }}>
-        {(["store_1", "store_2"] as StoreId[]).map((sid) => {
+      {/* Dynamic Store Tabs + Issued Stock + Seller Sales */}
+      <div style={{ display: "flex", justifyContent: "flex-end", marginBottom: 10 }}>
+        <button
+          type="button"
+          onClick={() => {
+            setEditingStore(null);
+            setStoreNameInput("");
+            setStoreDescInput("");
+            setShowStoreModal(true);
+          }}
+          style={{
+            padding: "8px 14px",
+            borderRadius: 10,
+            border: "1.5px solid #2563EB",
+            background: "#EFF6FF",
+            color: "#1D4ED8",
+            fontWeight: 800,
+            fontSize: 12.5,
+            cursor: "pointer",
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 6,
+          }}
+        >
+          <Store size={14} /> Manage / Create Stores
+        </button>
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 12, marginBottom: 20 }}>
+        {stores.map((st, idx) => {
+          const sid = st.key || "store_1";
           const active = activeTab === sid;
-          const meta = STORES[sid];
+          const color = idx === 0 ? "#2563EB" : idx === 1 ? "#059669" : "#7C3AED";
+          const bg = idx === 0 ? "#EFF6FF" : idx === 1 ? "#ECFDF5" : "#F5F3FF";
           const count = items.filter((i) => (i.storeId || "store_1") === sid).length;
           return (
             <button
@@ -560,21 +631,21 @@ export default function InventoryPage() {
                 textAlign: "left",
                 padding: 16,
                 borderRadius: 14,
-                border: `2px solid ${active ? meta.color : "#E2E8F0"}`,
-                background: active ? meta.bg : "#FFFFFF",
+                border: `2px solid ${active ? color : "#E2E8F0"}`,
+                background: active ? bg : "#FFFFFF",
                 cursor: "pointer",
               }}
             >
-              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span style={{ fontWeight: 900, fontSize: 15, color: active ? meta.color : "#0F172A" }}>
-                  <Store size={16} style={{ verticalAlign: "-3px", marginRight: 6 }} />
-                  {meta.label}
+              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 6 }}>
+                <span style={{ fontWeight: 900, fontSize: 14.5, color: active ? color : "#0F172A" }}>
+                  <Store size={15} style={{ verticalAlign: "-3px", marginRight: 6 }} />
+                  {st.name}
                 </span>
-                <span style={{ fontSize: 12, fontWeight: 800, padding: "2px 8px", borderRadius: 999, background: "#fff", color: meta.color }}>
+                <span style={{ fontSize: 11.5, fontWeight: 800, padding: "2px 8px", borderRadius: 999, background: "#fff", color }}>
                   {count} items
                 </span>
               </div>
-              <div style={{ fontSize: 12, color: "#64748B", marginTop: 4 }}>{meta.subtitle}</div>
+              <div style={{ fontSize: 12, color: "#64748B", marginTop: 4 }}>{st.description || "Custom inventory store"}</div>
             </button>
           );
         })}
@@ -631,7 +702,7 @@ export default function InventoryPage() {
       </div>
 
       {/* Store 1 or Store 2 Content */}
-      {activeTab === "store_1" || activeTab === "store_2" ? (
+      {activeTab !== "issued" && activeTab !== "sales" ? (
         <>
           {/* Store KPIs */}
           <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))", gap: 12, marginBottom: 16 }}>
@@ -1061,6 +1132,103 @@ export default function InventoryPage() {
         </>
       )}
 
+      {/* Manage / Create / Edit Stores Modal */}
+      {showStoreModal && (
+        <div style={modalBackdrop} onClick={() => setShowStoreModal(false)}>
+          <div onClick={(e) => e.stopPropagation()} style={{ ...modalCard, maxWidth: 520, maxHeight: "88vh", overflowY: "auto" }}>
+            <div style={modalHead}>
+              <h3 style={{ margin: 0, fontSize: 16, fontWeight: 900 }}>
+                {editingStore ? `Edit Store: ${editingStore.name}` : "Manage & Create Inventory Stores"}
+              </h3>
+              <button type="button" onClick={() => setShowStoreModal(false)} style={iconClose}><X size={18} /></button>
+            </div>
+            <form onSubmit={handleSaveStore} style={{ display: "grid", gap: 10, marginBottom: 16 }}>
+              <div>
+                <label style={labelStyle}>Store Name *</label>
+                <input
+                  required
+                  value={storeNameInput}
+                  onChange={(e) => setStoreNameInput(e.target.value)}
+                  placeholder="e.g. Store 3: VIP Bar / Pool Store"
+                  style={inputStyle}
+                />
+              </div>
+              <div>
+                <label style={labelStyle}>Description (optional)</label>
+                <input
+                  value={storeDescInput}
+                  onChange={(e) => setStoreDescInput(e.target.value)}
+                  placeholder="What items are kept in this store?"
+                  style={inputStyle}
+                />
+              </div>
+              <div style={{ display: "flex", gap: 8 }}>
+                {editingStore && (
+                  <button
+                    type="button"
+                    onClick={() => { setEditingStore(null); setStoreNameInput(""); setStoreDescInput(""); }}
+                    style={{ padding: "9px 14px", borderRadius: 10, border: "1px solid #CBD5E1", background: "#fff", fontWeight: 700, cursor: "pointer" }}
+                  >
+                    Cancel Edit
+                  </button>
+                )}
+                <button
+                  type="submit"
+                  disabled={busy}
+                  style={{ flex: 1, padding: "10px 16px", borderRadius: 10, border: "none", background: "#2563EB", color: "#fff", fontWeight: 800, cursor: "pointer" }}
+                >
+                  {busy ? "Saving..." : editingStore ? "Save Store Changes" : "+ Create New Store"}
+                </button>
+              </div>
+            </form>
+
+            <div style={{ display: "grid", gap: 8 }}>
+              {stores.map((st) => (
+                <div key={st._id || st.key} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "10px 12px", borderRadius: 10, background: "#F8FAFC", border: "1px solid #E2E8F0" }}>
+                  <div>
+                    <div style={{ fontWeight: 800, fontSize: 13 }}>{st.name}</div>
+                    <div style={{ fontSize: 11, color: "#64748B" }}>{st.description || st.key}</div>
+                  </div>
+                  <div style={{ display: "flex", gap: 6 }}>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingStore(st);
+                        setStoreNameInput(st.name || "");
+                        setStoreDescInput(st.description || "");
+                      }}
+                      style={{ padding: "5px 10px", borderRadius: 8, border: "1px solid #CBD5E1", background: "#fff", fontSize: 11.5, fontWeight: 700, cursor: "pointer" }}
+                    >
+                      Edit
+                    </button>
+                    {st.key !== "store_1" && st.key !== "store_2" && (
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          setBusy(true);
+                          try {
+                            await apiRequest(`/api/inventory/stores/${st._id}`, { method: "DELETE" });
+                            flash("Store deleted");
+                            await loadAll(true);
+                          } catch (err: any) {
+                            flash(err?.message || "Delete failed", "error");
+                          } finally {
+                            setBusy(false);
+                          }
+                        }}
+                        style={{ padding: "5px 10px", borderRadius: 8, border: "none", background: "#FEE2E2", color: "#DC2626", fontSize: 11.5, fontWeight: 700, cursor: "pointer" }}
+                      >
+                        Delete
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Bulk Upload Modal (20+ items paste / table / CSV) */}
       {showBulkModal && (
         <div style={modalBackdrop}>
@@ -1078,25 +1246,33 @@ export default function InventoryPage() {
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10 }}>
               <div>
                 <label style={labelStyle}>Store</label>
-                <select value={bulkStore} onChange={(e) => setBulkStore(e.target.value as StoreId)} style={inputStyle}>
-                  <option value="store_1">Store 1 — Drinks</option>
-                  <option value="store_2">Store 2 — Food Stuff</option>
+                <select
+                  value={bulkStore}
+                  onChange={(e) => {
+                    setBulkStore(e.target.value);
+                    setBulkCategory("");
+                  }}
+                  style={inputStyle}
+                >
+                  {stores.map((st) => (
+                    <option key={st.key} value={st.key}>{st.name}</option>
+                  ))}
                 </select>
               </div>
               <div>
-                <label style={labelStyle}>Category (existing or new)</label>
-                <input
+                <label style={labelStyle}>Category (for selected store)</label>
+                <select
                   value={bulkCategory}
                   onChange={(e) => setBulkCategory(e.target.value)}
-                  list="bulk-cat-list"
-                  placeholder="e.g. Soft Drinks"
                   style={inputStyle}
-                />
-                <datalist id="bulk-cat-list">
-                  {categories.filter((c) => (c.storeId || "store_1") === bulkStore).map((c) => (
-                    <option key={c._id} value={c.name} />
-                  ))}
-                </datalist>
+                >
+                  <option value="">-- Select Created Category --</option>
+                  {categories
+                    .filter((c) => (c.storeId || "store_1") === bulkStore)
+                    .map((c) => (
+                      <option key={c._id} value={c.name}>{c.name}</option>
+                    ))}
+                </select>
               </div>
               <div>
                 <label style={labelStyle}>Default Unit</label>
