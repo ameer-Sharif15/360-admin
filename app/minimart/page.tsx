@@ -1,4 +1,5 @@
 "use client";
+import { uiConfirm } from "../../components/ConfirmDialogHost";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { getClients, ID, Query, type Models } from "../../lib/appwrite";
@@ -155,7 +156,7 @@ export default function MinimartPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this item?")) return;
+    if (!await uiConfirm("Are you sure you want to delete this item?")) return;
     if (!clientBundle) return;
     setDeletingId(id);
     setError(null);

@@ -1,4 +1,5 @@
 'use client';
+import { uiConfirm } from "../../components/ConfirmDialogHost";
 
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -941,7 +942,7 @@ export default function StaffsPage() {
   };
 
   const handleDeleteLoan = async (loanId: string) => {
-    if (!confirm('Permanently delete this loan record?')) return;
+    if (!await uiConfirm('Permanently delete this loan record?')) return;
     try {
       await apiRequest(`/api/staff-requests/loans/${loanId}`, {
         method: 'DELETE',
@@ -1028,7 +1029,7 @@ export default function StaffsPage() {
   };
 
   const handleDeleteLeave = async (leaveId: string) => {
-    if (!confirm('Permanently delete this leave record?')) return;
+    if (!await uiConfirm('Permanently delete this leave record?')) return;
     try {
       await apiRequest(`/api/staff-requests/leaves/${leaveId}`, {
         method: 'DELETE',
@@ -1113,7 +1114,7 @@ export default function StaffsPage() {
 
   const handleDeleteSubmission = async (subId: string) => {
     if (
-      !confirm('Are you sure you want to permanently delete this submission?')
+      !await uiConfirm('Are you sure you want to permanently delete this submission?')
     )
       return;
     try {
@@ -1794,7 +1795,7 @@ export default function StaffsPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Delete this staff member?')) return;
+    if (!await uiConfirm('Delete this staff member?')) return;
     if (!clientBundle) return;
     setDeletingId(id);
     try {
@@ -1861,8 +1862,8 @@ export default function StaffsPage() {
     }
   };
 
-  const handleRemoveDirectorSig = () => {
-    if (!confirm('Remove director signature from all ID cards?')) return;
+  const handleRemoveDirectorSig = async () => {
+    if (!await uiConfirm('Remove director signature from all ID cards?')) return;
     setDirectorSigUrl('');
     localStorage.removeItem(DIRECTOR_SIG_KEY);
     setSuccessMsg('Director signature removed.');
@@ -2712,7 +2713,7 @@ export default function StaffsPage() {
 
   const handleDeleteDocument = async (idx: number) => {
     if (!selectedStaffForDocs || !clientBundle) return;
-    if (!confirm('Delete this document?')) return;
+    if (!await uiConfirm('Delete this document?')) return;
     try {
       const docs = [...(selectedStaffForDocs.documents || [])];
       docs.splice(idx, 1);

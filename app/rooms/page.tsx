@@ -1,4 +1,5 @@
 "use client";
+import { uiConfirm } from "../../components/ConfirmDialogHost";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { getClients, ID, type Models } from "../../lib/appwrite";
@@ -204,7 +205,7 @@ export default function RoomsPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm("Are you sure you want to delete this room?")) return;
+    if (!await uiConfirm("Are you sure you want to delete this room?")) return;
     if (!clientBundle) return;
     setDeletingId(id);
     setError(null);

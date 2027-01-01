@@ -1,4 +1,5 @@
 "use client";
+import { uiConfirm } from "../../components/ConfirmDialogHost";
 
 import React, { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import { getClients, Query, type Models } from "../../lib/appwrite";
@@ -34,6 +35,9 @@ import {
   CheckCircle2,
   XCircle,
   Send,
+  Dumbbell,
+  Wrench,
+  Globe,
 } from "lucide-react";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
@@ -141,23 +145,24 @@ function getCustomerInfo(order: Order) {
   const u = typeof order.user === "object" && order.user !== null ? order.user : null;
   const od = order.orderDetails || {};
 
+  const explicitCust = String(
+    od.customerName || od.guestName || od.fullName || od.name || ""
+  ).trim();
+  const rawOrderUserName = String(order.userName || "").trim();
   const name =
-    order.userName ||
+    explicitCust ||
+    (rawOrderUserName && !/^reception$/i.test(rawOrderUserName) ? rawOrderUserName : "") ||
     u?.displayName ||
     u?.name ||
     u?.username ||
-    od.customerName ||
-    od.name ||
-    od.guestName ||
-    od.fullName ||
     "Guest Customer";
 
   const email =
+    od.customerEmail ||
+    od.guestEmail ||
+    od.email ||
     order.userEmail ||
     u?.email ||
-    od.customerEmail ||
-    od.email ||
-    od.guestEmail ||
     "No email provided";
 
   const phone =
@@ -603,7 +608,7 @@ export default function OrdersPage() {
   };
 
   const handleDelete = async (orderId: string) => {
-    if (!confirm("Delete this order permanently from the database?")) return;
+    if (!await uiConfirm("Delete this order permanently from the database?")) return;
     setDeletingId(orderId);
     try {
       const token = typeof window !== "undefined" ? localStorage.getItem("admin_jwt") : null;
@@ -633,11 +638,19 @@ export default function OrdersPage() {
   };
 
   // Search + department + type filter (client-side)
-  const [deptTab, setDeptTab] = useState<"all" | "reception" | "kitchen" | "sellers" | "services">("all");
+  const [deptTab, setDeptTab] = useState<"all" | "reception" | "kitchen" | "sellers" | "gym" | "services">("all");
   const q = searchQuery.toLowerCase().trim();
   const orderTypes = [...new Set(orders.map((o) => o.orderType).filter(Boolean))];
-  const classifyOrderDept = (o: any): "reception" | "kitchen" | "sellers" | "services" => {
+  const classifyOrderDept = (o: any): "reception" | "kitchen" | "sellers" | "gym" | "services" => {
     const t = String(o.orderType || "").toLowerCase();
+    const firstItemName = String(o.items?.[0]?.name || o.orderDetails?.serviceName || "").toLowerCase();
+    const isGym =
+      t.includes("gym") ||
+      String(o.orderDetails?.type || "").toLowerCase() === "gym" ||
+      Boolean(o.orderDetails?.membershipId) ||
+      firstItemName.includes("gym");
+    if (isGym) return "gym";
+
     const isSeller =
       t.includes("mart") ||
       t.includes("seller") ||
@@ -651,6 +664,34 @@ export default function OrdersPage() {
     }
     return "services";
   };
+
+  const deptRevenue = (key: "all" | "reception" | "kitchen" | "sellers" | "gym" | "services") => {
+    return orders
+      .filter((o) => (key === "all" || classifyOrderDept(o) === key) && o.status !== "cancelled")
+      .reduce((sum, o) => sum + (Number(o.totalAmount) || 0), 0);
+  };
+
+  const formatOrderDateTime = (o: Order) => {
+    const raw = o.createdAt || o.$createdAt || o.checkInDate;
+    if (!raw) return "—";
+    const d = new Date(raw);
+    if (Number.isNaN(d.getTime())) return String(raw);
+    return `${d.toLocaleDateString("en-NG", { day: "2-digit", month: "short", year: "numeric" })} · ${d.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: true })}`;
+  };
+
+  const getOrderSourceInfo = (o: any) => {
+    const explicit = String(o.orderSource || o.orderDetails?.orderSource || "").toLowerCase();
+    const accName = String(o.user?.displayName || o.user?.username || "").toLowerCase();
+    const isReception =
+      explicit === "reception" ||
+      o.orderDetails?.createdBy === "reception" ||
+      /reception/i.test(accName);
+    return {
+      isReception,
+      label: isReception ? "By Reception" : "Online Order",
+    };
+  };
+
   const filteredOrders = orders.filter((o) => {
     const matchDept = deptTab === "all" || classifyOrderDept(o) === deptTab;
     const matchType = typeFilter === "all" || o.orderType === typeFilter;
@@ -665,6 +706,43 @@ export default function OrdersPage() {
     ].join(" ").toLowerCase();
     return haystack.includes(q);
   });
+
+  const groupedOrdersByDate = useMemo(() => {
+    const map = new Map<string, Order[]>();
+    filteredOrders.forEach((o) => {
+      const raw = o.createdAt || o.$createdAt || o.checkInDate;
+      const d = raw ? new Date(raw) : new Date();
+      const key = Number.isNaN(d.getTime())
+        ? "Other"
+        : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+      if (!map.has(key)) map.set(key, []);
+      map.get(key)!.push(o);
+    });
+    const now = new Date();
+    const todayKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-${String(now.getDate()).padStart(2, "0")}`;
+    const yest = new Date(now.getTime() - 86400000);
+    const yestKey = `${yest.getFullYear()}-${String(yest.getMonth() + 1).padStart(2, "0")}-${String(yest.getDate()).padStart(2, "0")}`;
+    return Array.from(map.entries())
+      .sort((a, b) => b[0].localeCompare(a[0]))
+      .map(([key, list]) => {
+        const readable =
+          key === "Other"
+            ? "Other Dates"
+            : new Date(`${key}T12:00:00`).toLocaleDateString("en-US", {
+                weekday: "short",
+                month: "short",
+                day: "numeric",
+                year: "numeric",
+              });
+        const title =
+          key === todayKey
+            ? `Today — ${readable}`
+            : key === yestKey
+              ? `Yesterday — ${readable}`
+              : readable;
+        return { key, title, list };
+      });
+  }, [filteredOrders]);
 
   const totalRevenue = orders.filter((o) => o.status === "completed").reduce((a, o) => a + (o.totalAmount || 0), 0);
 
@@ -794,35 +872,62 @@ export default function OrdersPage() {
           </div>
         )}
 
-        {/* ── Separated Department Tabs ─────────────────────────────────── */}
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+        {/* ── Separated Department Tabs (Rooms, Kitchen, Sellers, Gym, Cash Point) ── */}
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(170px, 1fr))", gap: 10 }}>
           {(
             [
-              { key: "all", label: `All Orders (${orders.length})` },
-              { key: "reception", label: `Reception / Rooms (${orders.filter((o) => classifyOrderDept(o) === "reception").length})` },
-              { key: "kitchen", label: `Kitchen / Food (${orders.filter((o) => classifyOrderDept(o) === "kitchen").length})` },
-              { key: "sellers", label: `Selling Points / Sellers (${orders.filter((o) => classifyOrderDept(o) === "sellers").length})` },
-              { key: "services", label: `Service / Cash Point (${orders.filter((o) => classifyOrderDept(o) === "services").length})` },
+              { key: "all", label: "All Orders", icon: <Package size={16} />, accent: "#111827", soft: "#F1F5F9" },
+              { key: "reception", label: "Rooms (Reception)", icon: <BedDouble size={16} />, accent: "#2563EB", soft: "#EFF6FF" },
+              { key: "kitchen", label: "Kitchen (Food)", icon: <UtensilsCrossed size={16} />, accent: "#EA580C", soft: "#FFF7ED" },
+              { key: "sellers", label: "Selling Points", icon: <Store size={16} />, accent: "#059669", soft: "#ECFDF5" },
+              { key: "gym", label: "Gym", icon: <Dumbbell size={16} />, accent: "#7C3AED", soft: "#F5F3FF" },
+              { key: "services", label: "Service (Cash Point)", icon: <Wrench size={16} />, accent: "#0891B2", soft: "#ECFEFF" },
             ] as const
           ).map((t) => {
             const active = deptTab === t.key;
+            const count = t.key === "all" ? orders.length : orders.filter((o) => classifyOrderDept(o) === t.key).length;
+            const rev = deptRevenue(t.key);
             return (
               <button
                 key={t.key}
                 type="button"
                 onClick={() => setDeptTab(t.key)}
                 style={{
-                  padding: "8px 14px",
-                  borderRadius: 10,
-                  border: `1.5px solid ${active ? "#FF7F50" : "#E5E7EB"}`,
-                  background: active ? "#FF7F50" : "#FFFFFF",
-                  color: active ? "#FFFFFF" : "#374151",
-                  fontWeight: 800,
-                  fontSize: 12.5,
+                  padding: "12px 14px",
+                  borderRadius: 14,
+                  border: `2px solid ${active ? t.accent : "#E5E7EB"}`,
+                  background: active ? t.accent : "#FFFFFF",
+                  color: active ? "#FFFFFF" : "#0F172A",
                   cursor: "pointer",
+                  textAlign: "left",
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 6,
+                  transition: "all 0.18s ease",
+                  boxShadow: active ? "0 8px 20px rgba(15,23,42,0.14)" : "0 1px 3px rgba(0,0,0,0.03)",
                 }}
               >
-                {t.label}
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", width: "100%" }}>
+                  <span style={{
+                    width: 30, height: 30, borderRadius: 9,
+                    background: active ? "rgba(255,255,255,0.2)" : t.soft,
+                    color: active ? "#FFFFFF" : t.accent,
+                    display: "inline-flex", alignItems: "center", justifyContent: "center",
+                  }}>
+                    {t.icon}
+                  </span>
+                  <span style={{
+                    fontSize: 11, fontWeight: 900, padding: "2px 8px", borderRadius: 999,
+                    background: active ? "rgba(255,255,255,0.22)" : "#F1F5F9",
+                    color: active ? "#FFFFFF" : "#334155",
+                  }}>
+                    {count}
+                  </span>
+                </div>
+                <div style={{ fontSize: 12.5, fontWeight: 800 }}>{t.label}</div>
+                <div style={{ fontSize: 11, fontWeight: 700, opacity: active ? 0.9 : 0.65 }}>
+                  ₦{rev.toLocaleString()}
+                </div>
               </button>
             );
           })}
@@ -871,12 +976,30 @@ export default function OrdersPage() {
                 <div style={{ fontWeight: 600 }}>No orders match your search criteria</div>
               </div>
             ) : (
-              <div className="orders-list-grid">
-                {filteredOrders.map((order) => {
+              <div style={{ display: "grid", gap: 20 }}>
+                {groupedOrdersByDate.map((section) => (
+                  <div key={section.key} style={{ display: "grid", gap: 12 }}>
+                    <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                      <span style={{
+                        display: "inline-flex", alignItems: "center", gap: 6,
+                        padding: "5px 12px", borderRadius: 999, background: "#FFFFFF",
+                        border: "1px solid #E2E8F0", fontSize: 12, fontWeight: 800, color: "#0F172A",
+                      }}>
+                        <Calendar size={13} color="#FF7F50" />
+                        {section.title}
+                        <span style={{ background: "#FFF7ED", color: "#EA580C", padding: "1px 7px", borderRadius: 999, fontSize: 10.5, fontWeight: 900 }}>
+                          {section.list.length}
+                        </span>
+                      </span>
+                      <div style={{ flex: 1, height: 1, background: "#E2E8F0" }} />
+                    </div>
+                    <div className="orders-list-grid">
+                      {section.list.map((order) => {
                   const isSelected = selectedOrder?.$id === order.$id;
                   const cust = getCustomerInfo(order);
                   const svc = getServiceTypeBadge(order.orderType);
                   const orderItems = parseOrderItems(order);
+                  const src = getOrderSourceInfo(order);
 
                   return (
                     <div
@@ -906,9 +1029,18 @@ export default function OrdersPage() {
                               {svc.icon}
                               {svc.label}
                             </span>
+                            <span style={{
+                              fontSize: 10.5, fontWeight: 800, padding: "2px 8px", borderRadius: 999,
+                              background: src.isReception ? "#EEF2FF" : "#ECFDF5",
+                              color: src.isReception ? "#4338CA" : "#047857",
+                              display: "inline-flex", alignItems: "center", gap: 4,
+                            }}>
+                              {src.isReception ? <Building2 size={10} /> : <Globe size={10} />}
+                              {src.label}
+                            </span>
                           </div>
 
-                          <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13, fontWeight: 700, color: "#1F2937", marginBottom: 3 }}>
+                          <div style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 13.5, fontWeight: 800, color: "#1F2937", marginBottom: 3 }}>
                             <User size={14} color="#6B7280" />
                             <span>{cust.name}</span>
                           </div>
@@ -929,10 +1061,8 @@ export default function OrdersPage() {
 
                         <div style={{ textAlign: "right", flexShrink: 0 }}>
                           <div style={{ fontSize: 17, fontWeight: 900, color: "#1A365D" }}>₦{(order.totalAmount || 0).toLocaleString()}</div>
-                          <div style={{ fontSize: 11, color: "#9CA3AF", marginTop: 2 }}>
-                            {order.createdAt || order.$createdAt
-                              ? new Date(order.createdAt || order.$createdAt || "").toLocaleDateString("en-NG", { day: "2-digit", month: "short", year: "numeric" })
-                              : "—"}
+                          <div style={{ fontSize: 11, color: "#64748B", fontWeight: 600, marginTop: 2 }}>
+                            {formatOrderDateTime(order)}
                           </div>
                         </div>
                       </div>
@@ -1035,8 +1165,11 @@ export default function OrdersPage() {
                         </LoaderButton>
                       </div>
                     </div>
-                  );
-                })}
+                      );
+                    })}
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>

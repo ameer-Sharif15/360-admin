@@ -1,4 +1,5 @@
 "use client";
+import { uiConfirm } from "../../components/ConfirmDialogHost";
 
 import React, { useEffect, useMemo, useState, useCallback } from "react";
 import {
@@ -444,7 +445,7 @@ export default function AccessControlPage() {
   };
 
   const handleDeleteRole = async (role: AccessRoleDoc) => {
-    if (!confirm(`Delete role "${role.name}"? Staff accounts will remain intact.`)) return;
+    if (!await uiConfirm(`Delete role "${role.name}"? Staff accounts will remain intact.`)) return;
     try {
       await apiRequest(`/api/access-roles/${getRoleId(role)}`, { method: "DELETE" });
       flashSuccess(`Deleted role "${role.name}".`);

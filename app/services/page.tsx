@@ -1,4 +1,5 @@
 'use client';
+import { uiConfirm } from "../../components/ConfirmDialogHost";
 
 import { ID, type Models } from '../../lib/appwrite';
 import { useEffect, useMemo, useState } from 'react';
@@ -118,7 +119,7 @@ export default function ServicesPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this service?')) return;
+    if (!await uiConfirm('Are you sure you want to delete this service?')) return;
     if (!clientBundle) return;
     setDeletingId(id);
     setError(null);

@@ -1,4 +1,5 @@
 "use client";
+import { uiConfirm } from "../../components/ConfirmDialogHost";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -407,7 +408,7 @@ export default function WhatsAppBotHubPage() {
     const targetCount =
       bcAudience === "all" ? users.length : bcSelectedPhones.size;
     if (
-      !window.confirm(
+      !await uiConfirm(
         `Send this WhatsApp broadcast to ${targetCount} recipient(s)?`
       )
     ) {

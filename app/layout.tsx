@@ -6,6 +6,7 @@ import React, { useEffect, useState } from 'react';
 import { AuthProvider, useAuth } from '../lib/auth-context';
 import { API_BASE_URL, apiRequest } from '../lib/api';
 import { ADMIN_ROUTE_PERMISSIONS, hasAnyPermission } from '../lib/permissions';
+import ConfirmDialogHost from '../components/ConfirmDialogHost';
 import './globals.css';
 import {
   LayoutDashboard,
@@ -696,6 +697,7 @@ export default function RootLayout({
       <body>
         <AuthProvider>
           <ProtectedLayout>{children}</ProtectedLayout>
+          <ConfirmDialogHost />
         </AuthProvider>
       </body>
     </html>

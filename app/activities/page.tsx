@@ -1,4 +1,5 @@
 'use client';
+import { uiConfirm } from "../../components/ConfirmDialogHost";
 
 import { ID, Query, type Models } from '../../lib/appwrite';
 import { useEffect, useMemo, useState } from 'react';
@@ -121,7 +122,7 @@ export default function ActivitiesPage() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this activity?')) return;
+    if (!await uiConfirm('Are you sure you want to delete this activity?')) return;
     if (!clientBundle) return;
     setDeletingId(id);
     setError(null);

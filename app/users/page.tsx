@@ -1,4 +1,5 @@
 "use client";
+import { uiConfirm } from "../../components/ConfirmDialogHost";
 
 import { ID, Query, type Models } from "../../lib/appwrite";
 import { useEffect, useMemo, useState } from "react";
@@ -1032,7 +1033,7 @@ export default function UsersPage() {
                     size="sm"
                     loading={deletingId === user.$id}
                     onClick={async () => {
-                      if (!confirm(`Are you sure you want to delete ${user.displayName}?`)) return;
+                      if (!await uiConfirm(`Are you sure you want to delete ${user.displayName}?`)) return;
                       setDeletingId(user.$id);
                       try {
                         await clientBundle.databases.deleteDocument(

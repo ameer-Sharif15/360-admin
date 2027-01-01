@@ -1,4 +1,5 @@
 "use client";
+import { uiConfirm, uiPrompt } from "../../components/ConfirmDialogHost";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { API_BASE_URL, apiRequest } from "../../lib/api";
@@ -440,7 +441,7 @@ export default function GymManagementPage() {
 
   // ─── Confirm Payment & Approve ──────────────────────────────────────────────
   const handleApproveMembership = async (member: GymMember) => {
-    if (!confirm(`Confirm payment and approve gym membership for ${member.fullName || "this applicant"}?`)) return;
+    if (!await uiConfirm(`Confirm payment and approve gym membership for ${member.fullName || "this applicant"}?`)) return;
     setApprovingId(member._id);
     try {
       const res = await apiRequest(`/api/gym/memberships/${member._id}/approve`, {
@@ -461,7 +462,7 @@ export default function GymManagementPage() {
 
   // ─── Reject Application ────────────────────────────────────────────────────
   const handleRejectMembership = async (member: GymMember) => {
-    const reason = prompt("Enter rejection reason or note for applicant:", "Incomplete documentation or unconfirmed payment");
+    const reason = await uiPrompt("Enter rejection reason or note for applicant:", "Incomplete documentation or unconfirmed payment");
     if (reason === null) return;
     setRejectingId(member._id);
     try {
@@ -484,7 +485,7 @@ export default function GymManagementPage() {
 
   // ─── Delete Membership Record ──────────────────────────────────────────────
   const handleDeleteMembership = async (id: string) => {
-    if (!confirm("Delete this membership record permanently?")) return;
+    if (!await uiConfirm("Delete this membership record permanently?")) return;
     setDeletingId(id);
     try {
       await apiRequest(`/api/gym/memberships/${id}`, {

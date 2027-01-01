@@ -1,4 +1,5 @@
 "use client";
+import { uiConfirm } from "./ConfirmDialogHost";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { apiRequest } from "../lib/api";
@@ -224,7 +225,7 @@ export default function AdminGroupsManager({
 
   const handleDeleteGroup = async () => {
     if (!selectedGroup) return;
-    if (!window.confirm(`Delete group "${selectedGroup.name || "Group"}" and all its messages?`)) {
+    if (!await uiConfirm(`Delete group "${selectedGroup.name || "Group"}" and all its messages?`)) {
       return;
     }
     setBusy(true);

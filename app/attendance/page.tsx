@@ -1,4 +1,5 @@
 "use client";
+import { uiConfirm } from "../../components/ConfirmDialogHost";
 
 import React, { useEffect, useMemo, useState } from "react";
 import { getClients, Query, type Models } from "../../lib/appwrite";
@@ -236,7 +237,7 @@ export default function AttendancePage() {
   };
 
   const handleRemoveWaScanner = async (scanner: WhatsAppScanner) => {
-    if (!confirm(`Remove ${scanner.name} (${scanner.phone}) from WhatsApp Attendance Scanners?`)) {
+    if (!await uiConfirm(`Remove ${scanner.name} (${scanner.phone}) from WhatsApp Attendance Scanners?`)) {
       return;
     }
     try {
