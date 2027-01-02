@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { useAuth } from "../../lib/auth-context";
 import { apiRequest } from "../../lib/api";
+import { uiToast } from "../../components/ConfirmDialogHost";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
@@ -106,7 +107,7 @@ export default function LoginPage() {
       setEmail(resetEmail.trim());
       setShowForgotModal(false);
       setError("");
-      alert("Password reset successfully! You can now sign in with your new password.");
+      uiToast("Password reset successfully! You can now sign in with your new password.", "success");
     } catch (err: any) {
       setForgotError(err.message || "Failed to reset password.");
     } finally {

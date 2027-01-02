@@ -1,5 +1,5 @@
 'use client';
-import { uiConfirm } from "../../components/ConfirmDialogHost";
+import { uiConfirm, uiToast } from "../../components/ConfirmDialogHost";
 
 import jsPDF from 'jspdf';
 import autoTable from 'jspdf-autotable';
@@ -1873,7 +1873,7 @@ export default function StaffsPage() {
   const downloadCardAsPdf = async (member: StaffMember) => {
     const refs = cardRefs.current[member.$id];
     if (!refs?.front || !refs?.back) {
-      alert('Card not rendered yet.');
+      uiToast('Card not rendered yet.', 'info');
       return;
     }
     setDownloadingIds((prev) => new Set(prev).add(member.$id));
@@ -2679,7 +2679,7 @@ export default function StaffsPage() {
   const handleUploadDocument = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedStaffForDocs || !docFile || !docTitle) {
-      alert('Fill all fields');
+      uiToast('Fill all fields', 'error');
       return;
     }
     if (!clientBundle) return;

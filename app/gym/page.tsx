@@ -1,5 +1,5 @@
 "use client";
-import { uiConfirm, uiPrompt } from "../../components/ConfirmDialogHost";
+import { uiConfirm, uiPrompt, uiToast } from "../../components/ConfirmDialogHost";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { API_BASE_URL, apiRequest } from "../../lib/api";
@@ -507,7 +507,7 @@ export default function GymManagementPage() {
     const frontEl = cardRefFront.current;
     const backEl = cardRefBack.current;
     if (!frontEl || !backEl) {
-      alert("Membership card is still rendering. Please wait a second.");
+      uiToast("Membership card is still rendering. Please wait a second.", "info");
       return;
     }
 

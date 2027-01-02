@@ -5,6 +5,7 @@ import Link from "next/link";
 import { getClients, Query, Models } from "../lib/appwrite";
 import { useAuth } from "../lib/auth-context";
 import { hasAnyPermission } from "../lib/permissions";
+import { uiToast } from "../components/ConfirmDialogHost";
 
 type Stats = {
   users: number;
@@ -110,7 +111,7 @@ export default function Home() {
       const res = await databases.listDocuments(databaseId, COLLECTIONS[collectionKey], [Query.limit(1000)]);
       
       if (res.documents.length === 0) {
-        alert("No data to export");
+        uiToast("No data to export", "info");
         return;
       }
 
@@ -137,7 +138,7 @@ export default function Home() {
       a.click();
       document.body.removeChild(a);
     } catch (e: any) {
-      alert("Export failed: " + e.message);
+      uiToast("Export failed: " + e.message, "error");
     }
   };
 
